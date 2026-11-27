@@ -173,11 +173,14 @@ begin
   exception when insufficient_privilege then
     insert into results values ('seeker cannot call admin_set_role', 'denied', 'denied');
   end;
-  -- Seeker tạo yêu cầu HR và thử tự UPDATE status = 'approved' → RLS phải chặn (0 rows updated)
+  -- Seeker tạo yêu cầu HR và thử tự UPDATE status = 'approved' → 0022 bỏ quyền ghi trực tiếp, phải bị chặn
   v_req_id := api.request_hr_account('Công ty Tự Phong', 'https://tuphong.vn', 'seeker@tuphong.vn', 'HR');
-  update app.hr_requests set status = 'approved' where id = v_req_id;
-  get diagnostics v_rows = row_count;
-  insert into results values ('seeker cannot self-approve own hr_request', v_rows::text, '0');
+  begin
+    update app.hr_requests set status = 'approved' where id = v_req_id;
+    insert into results values ('seeker cannot self-approve own hr_request', 'UPDATED', 'denied');
+  exception when insufficient_privilege then
+    insert into results values ('seeker cannot self-approve own hr_request', 'denied', 'denied');
+  end;
 end $$;
 reset role;
 
@@ -1266,6 +1269,117 @@ do $$ begin
   insert into results values ('v_my_match_history: anon không có quyền', 'đọc được', 'bị chặn');
 exception when insufficient_privilege then
   insert into results values ('v_my_match_history: anon không có quyền', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
+-- ===== S5-T01: cô lập dữ liệu theo công ty + luồng đăng ký HR (migration 0022) =====
+-- Thêm ở cuối file để không đổi số JD mà các test phía trên đang đếm.
+insert into core.jobs (origin, org_id, title, title_norm, is_draft)
+values ('hr', '10000000-0000-0000-0000-00000000000b', 'JD nháp B', 'jd nhap b', true);
+
+-- HR công ty A
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+insert into results select 'S5 hrA: không thấy JD nào của công ty B (kể cả nháp)',
+  (select count(*) from core.jobs where org_id = '10000000-0000-0000-0000-00000000000b')::text, '0';
+insert into results select 'S5 hrA: chỉ thấy organization của mình',
+  (select count(*) from app.organizations)::text, '1';
+do $$ begin
+  insert into core.jobs (origin, org_id, title, title_norm)
+  values ('hr', '10000000-0000-0000-0000-00000000000b', 'JD giả B', 'jd gia b');
+  insert into results values ('S5 hrA: không tạo được JD cho công ty B', 'tạo được', 'bị chặn');
+exception when others then
+  insert into results values ('S5 hrA: không tạo được JD cho công ty B', 'bị chặn', 'bị chặn');
+end $$;
+do $$
+declare
+  v_rows integer;
+begin
+  update core.jobs set title = title where org_id = '10000000-0000-0000-0000-00000000000b';
+  get diagnostics v_rows = row_count;
+  insert into results values ('S5 hrA: không sửa được JD của công ty B', v_rows::text, '0');
+exception when insufficient_privilege then
+  insert into results values ('S5 hrA: không sửa được JD của công ty B', '0', '0');
+end $$;
+reset role;
+
+-- Seeker 2 gửi yêu cầu làm HR
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000f","user_role":"seeker","account_status":"active"}';
+do $$ begin
+  perform api.request_hr_account('Công ty D', 'https://d.vn', 'hr@d.vn', 'HR');
+  insert into results values ('S5 seeker gửi yêu cầu làm HR', 'ok', 'ok');
+exception when others then
+  insert into results values ('S5 seeker gửi yêu cầu làm HR', SQLERRM, 'ok');
+end $$;
+do $$ begin
+  perform api.request_hr_account('Công ty D', 'https://d.vn', 'hr@d.vn', 'HR');
+  insert into results values ('S5 gửi yêu cầu lần hai khi đang chờ duyệt', 'gửi được', 'HR_REQUEST_PENDING');
+exception when others then
+  insert into results values ('S5 gửi yêu cầu lần hai khi đang chờ duyệt', SQLERRM, 'HR_REQUEST_PENDING');
+end $$;
+reset role;
+
+insert into results select 'S5 mỗi user chỉ có một yêu cầu pending',
+  (select count(*) from app.hr_requests
+    where user_id = '00000000-0000-0000-0000-00000000000f' and status = 'pending')::text, '1';
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000f","user_role":"seeker","account_status":"active"}';
+do $$
+declare
+  v_state text;
+begin
+  update app.profiles set role = 'hr' where user_id = auth.uid();
+  insert into results values ('S5 seeker tự đổi role thành hr', 'đổi được', '42501');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S5 seeker tự đổi role thành hr', v_state, '42501');
+end $$;
+do $$
+declare
+  v_state text;
+begin
+  perform api.admin_review_hr_request(
+    (select id from app.hr_requests where user_id = auth.uid() and status = 'pending' limit 1), true, null);
+  insert into results values ('S5 seeker không tự duyệt được yêu cầu', 'duyệt được', '42501');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S5 seeker không tự duyệt được yêu cầu', v_state, '42501');
+end $$;
+insert into results select 'S5 v_admin_hr_requests: non-admin nhận 0 dòng',
+  (select count(*) from api.v_admin_hr_requests)::text, '0';
+do $$ begin
+  insert into app.hr_requests (user_id, company_name, work_email, status)
+  values (auth.uid(), 'Công ty E', 'hr@e.vn', 'approved');
+  insert into results values ('S5 không ghi thẳng vào app.hr_requests', 'ghi được', 'bị chặn');
+exception when others then
+  insert into results values ('S5 không ghi thẳng vào app.hr_requests', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
+-- Admin
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000d","user_role":"admin","account_status":"active"}';
+insert into results select 'S5 v_admin_hr_requests: admin thấy yêu cầu',
+  ((select count(*) from api.v_admin_hr_requests) > 0)::text, 'true';
+do $$ begin
+  perform api.admin_review_hr_request(
+    (select id from app.hr_requests where user_id = '00000000-0000-0000-0000-00000000000e' limit 1), false, 'đảo kết quả');
+  insert into results values ('S5 không duyệt lại yêu cầu đã duyệt', 'duyệt được', 'HR_REQUEST_ALREADY_REVIEWED');
+exception when others then
+  insert into results values ('S5 không duyệt lại yêu cầu đã duyệt', SQLERRM, 'HR_REQUEST_ALREADY_REVIEWED');
+end $$;
+reset role;
+
+-- Anon
+set role anon;
+set request.jwt.claims = '{}';
+do $$ begin
+  perform 1 from api.v_admin_hr_requests;
+  insert into results values ('S5 v_admin_hr_requests: anon không có quyền', 'đọc được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('S5 v_admin_hr_requests: anon không có quyền', 'bị chặn', 'bị chặn');
 end $$;
 reset role;
 
