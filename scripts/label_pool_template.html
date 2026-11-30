@@ -1,0 +1,46 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gán nhãn CV–JD · __ANNOTATOR__</title>
+<style>
+:root{--bg:#fafaf8;--fg:#1f1f1c;--muted:#6b6a63;--line:#dcdad2;--card:#fff;--acc:#2f6fdb}
+@media (prefers-color-scheme:dark){:root{--bg:#1b1b19;--fg:#ecebe6;--muted:#a3a198;--line:#3a3934;--card:#24231f;--acc:#7aa7f0}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;z-index:2}
+header b{font-size:16px}.bar{flex:1;min-width:120px;height:6px;background:var(--line);border-radius:3px}.bar i{display:block;height:6px;background:var(--acc);border-radius:3px}
+main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px}@media (max-width:820px){main{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;max-height:70vh;overflow:auto}
+h2{font-size:15px;margin:0 0 6px}.meta{color:var(--muted);font-size:13px;margin-bottom:8px}pre{white-space:pre-wrap;font:14px/1.5 system-ui,sans-serif;margin:0}
+footer{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+button.l{min-width:150px}button.on{border-color:var(--acc);outline:2px solid var(--acc)}input{flex:1;min-width:180px;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+details{padding:0 16px}details pre{font-size:13px}
+</style></head><body>
+<header><b>Gán nhãn · __ANNOTATOR__</b><span id="pos"></span><div class="bar"><i id="prog"></i></div>
+<button id="prev">← Trước</button><button id="next">Sau →</button><button id="skip">Cặp chưa chấm</button><button id="dl">Tải JSONL</button></header>
+<details><summary>Hướng dẫn nhãn v1 (bấm để mở)</summary><pre>__GUIDE__</pre></details>
+<main><section><h2 id="cvt"></h2><div class="meta" id="cvm"></div><pre id="cv"></pre></section>
+<section><h2 id="jt"></h2><div class="meta" id="jm"></div><pre id="jd"></pre></section></main>
+<footer><button class="l" data-l="3">3 · Rất phù hợp</button><button class="l" data-l="2">2 · Phù hợp</button>
+<button class="l" data-l="1">1 · Liên quan một phần</button><button class="l" data-l="0">0 · Không liên quan</button>
+<input id="note" placeholder="Ghi chú (vd: phân vân 2/3, quy tắc 10)"></footer>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const D=JSON.parse(document.getElementById('data').textContent),KEY='en04-labels-'+D.annotator;
+let L={};try{L=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+let i=D.items.findIndex(x=>!L[x.id]);if(i<0)i=0;
+const $=id=>document.getElementById(id);
+function save(){try{localStorage.setItem(KEY,JSON.stringify(L))}catch(e){}}
+function show(){const it=D.items[i],c=D.cvs[it.cv],j=D.jobs[it.job],done=Object.keys(L).length;
+$('pos').textContent=`Cặp ${i+1}/${D.items.length} · đã chấm ${done}`;$('prog').style.width=(100*done/D.items.length)+'%';
+$('cvt').textContent=`CV ${it.cv}`+(c.title?` · ${c.title}`:'');$('cvm').textContent=c.years_exp!=null?`Máy đọc: ${c.years_exp} năm kinh nghiệm`:'';$('cv').textContent=c.text;
+$('jt').textContent=j.title;$('jm').textContent=[j.company,j.seniority&&j.seniority!=='unknown'?'Cấp: '+j.seniority:null,j.years_exp_min!=null?`Từ ${j.years_exp_min} năm`:null,j.provinces.join(', ')].filter(Boolean).join(' · ');$('jd').textContent=j.text;
+const cur=L[it.id];document.querySelectorAll('button.l').forEach(b=>b.classList.toggle('on',!!cur&&String(cur.label)===b.dataset.l));$('note').value=cur?cur.note||'':'';}
+function label(l){const it=D.items[i];L[it.id]={pair_id:it.id,label:Number(l),annotator:D.annotator,ts:new Date().toISOString(),note:$('note').value.trim()};save();if(i<D.items.length-1)i++;show();}
+document.querySelectorAll('button.l').forEach(b=>b.onclick=()=>label(b.dataset.l));
+$('prev').onclick=()=>{if(i>0)i--;show()};$('next').onclick=()=>{if(i<D.items.length-1)i++;show()};
+$('skip').onclick=()=>{const k=D.items.findIndex(x=>!L[x.id]);if(k>=0){i=k;show()}};
+$('note').addEventListener('change',()=>{const it=D.items[i];if(L[it.id]){L[it.id].note=$('note').value.trim();save()}});
+document.addEventListener('keydown',e=>{if(e.target===$('note'))return;if('0123'.includes(e.key))label(e.key);else if(e.key==='ArrowLeft')$('prev').click();else if(e.key==='ArrowRight')$('next').click()});
+$('dl').onclick=()=>{const blob=new Blob([Object.values(L).map(r=>JSON.stringify(r)).join('\n')+'\n'],{type:'application/x-ndjson'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`labels_${D.annotator}.jsonl`;a.click()};
+show();
+</script></body></html>

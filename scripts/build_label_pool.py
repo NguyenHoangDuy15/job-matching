@@ -1,0 +1,351 @@
+"""EN-04 / S4-D08: pool 30 CV × tin tuyển dụng để gán nhãn mức phù hợp 0–3 (hướng dẫn v1).
+
+    # 1. Tạo pool: 30 CV → Top 10 theo BM25 (K), vector (E), hybrid (H) → gộp, đóng băng tin
+    uv run python scripts/build_label_pool.py build
+    # 2. Chia cặp cho người gán nhãn (~10% cặp chấm chồng để đo kappa) → file HTML mỗi người
+    uv run python scripts/build_label_pool.py assign --annotators duy tung thinh
+    # 3. Mở data/eval/label_pool/label_<tên>.html, bấm 0/1/2/3, cuối buổi bấm "Tải JSONL", bỏ file
+    #    labels_<tên>.jsonl vào data/eval/label_pool/labels/
+    uv run python scripts/build_label_pool.py merge    # tiến độ (% cặp), kappa, reports/
+
+Nguồn 30 CV (thư mục data/ không lên git):
+  r01–r10  CV thật đã xin phép (data/cv_real/, cùng bộ S3-D06)
+  f01–f10  CV mẫu giả (tests/fixtures/cv/samples/)
+  s01–s10  CV giả lập bù nhóm thiếu (tests/fixtures/cv/pool_personas.yaml → PDF)
+Người gán nhãn KHÔNG thấy điểm, thứ hạng hay nguồn nào gợi ý cặp (quy tắc 13); thứ tự xáo
+ngẫu nhiên theo seed. CV hiển thị là văn bản ĐÃ che PII.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import html
+import json
+import random
+import sys
+from collections import Counter, defaultdict
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT))
+
+OUT = ROOT / "data" / "eval" / "label_pool"
+POOL_JSON = OUT / "pool.json"
+LABELS_DIR = OUT / "labels"
+REPORT_MD = ROOT / "reports" / "en04_label_progress.md"
+PERSONAS = ROOT / "tests" / "fixtures" / "cv" / "pool_personas.yaml"
+SOURCES = {
+    "r": ROOT / "data" / "cv_real",
+    "f": ROOT / "tests" / "fixtures" / "cv" / "samples",
+    "s": OUT / "cv_sim",
+}
+TOP = 10
+SEED = 404  # EN-04
+MIN_JD_CHARS = 80  # hướng dẫn v1: tin chỉ có tiêu đề bỏ khỏi pool
+LABEL_KEYS = ("0", "1", "2", "3")
+
+
+# ---- Thuần (có test) ------------------------------------------------------------------
+def merge_sources(lists: dict[str, list[int]]) -> dict[int, dict[str, int]]:
+    """{nguồn: [job_id theo thứ hạng]} → {job_id: {nguồn: hạng 1-based}}, giữ thứ tự gặp đầu."""
+    out: dict[int, dict[str, int]] = {}
+    for src, ids in lists.items():
+        for rank, jid in enumerate(ids, 1):
+            out.setdefault(jid, {})[src] = rank
+    return out
+
+
+def make_pairs(per_cv: dict[str, dict[int, dict[str, int]]], seed: int = SEED) -> list[dict]:
+    """Cặp (cv, job) xáo thứ tự ổn định theo seed; `sources` chỉ dùng khi tính nDCG, không hiện."""
+    pairs = [
+        {"pair_id": f"{cv}-{jid}", "cv": cv, "job_id": jid, "sources": srcs}
+        for cv, jobs in sorted(per_cv.items())
+        for jid, srcs in sorted(jobs.items())
+    ]
+    random.Random(seed).shuffle(pairs)
+    return pairs
+
+
+def assign(pairs: list[dict], annotators: list[str], overlap: float = 0.1, seed: int = SEED):
+    """Chia đều theo CV (một người đọc trọn một CV, đỡ đổi ngữ cảnh) + `overlap` phần cặp giao
+    thêm cho người kế tiếp để đo đồng thuận. Trả {người: [pair_id]}."""
+    by_cv: dict[str, list[str]] = defaultdict(list)
+    for p in pairs:
+        by_cv[p["cv"]].append(p["pair_id"])
+    cvs = sorted(by_cv)
+    random.Random(seed).shuffle(cvs)
+    load = {a: 0 for a in annotators}
+    out: dict[str, list[str]] = {a: [] for a in annotators}
+    owner: dict[str, str] = {}
+    for cv in cvs:  # CV đông cặp giao cho người đang ít việc nhất
+        a = min(annotators, key=lambda x: (load[x], annotators.index(x)))
+        out[a] += by_cv[cv]
+        load[a] += len(by_cv[cv])
+        for pid in by_cv[cv]:
+            owner[pid] = a
+    if len(annotators) > 1 and overlap > 0:
+        ids = [p["pair_id"] for p in pairs]
+        extra = random.Random(seed + 1).sample(ids, max(1, round(len(ids) * overlap)))
+        for pid in extra:
+            nxt = annotators[(annotators.index(owner[pid]) + 1) % len(annotators)]
+            out[nxt].append(pid)
+    order = {p["pair_id"]: i for i, p in enumerate(pairs)}
+    return {a: sorted(v, key=order.get) for a, v in out.items()}
+
+
+def cohen_kappa(a: list[int], b: list[int], weights: str | None = None) -> float | None:
+    """Kappa của Cohen trên thang 0–3; weights='quadratic' cho kappa có trọng số."""
+    if not a or len(a) != len(b):
+        return None
+    k = 4
+    w = [[((i - j) ** 2 / (k - 1) ** 2) if weights == "quadratic" else float(i != j)
+          for j in range(k)] for i in range(k)]  # fmt: skip
+    n = len(a)
+    obs = [[0.0] * k for _ in range(k)]
+    for x, y in zip(a, b, strict=True):
+        obs[x][y] += 1 / n
+    pa = [sum(obs[i]) for i in range(k)]
+    pb = [sum(obs[i][j] for i in range(k)) for j in range(k)]
+    do = sum(w[i][j] * obs[i][j] for i in range(k) for j in range(k))
+    de = sum(w[i][j] * pa[i] * pb[j] for i in range(k) for j in range(k))
+    return 1.0 if de == 0 else round(1 - do / de, 3)
+
+
+def merge_labels(rows: list[dict], pair_ids: set[str]) -> dict:
+    """Nhãn mới nhất của mỗi (người, cặp) → tiến độ, phân bố, kappa trên cặp chấm chồng."""
+    latest: dict[tuple[str, str], dict] = {}
+    for r in sorted(rows, key=lambda r: r.get("ts", "")):
+        if r.get("pair_id") in pair_ids and str(r.get("label")) in LABEL_KEYS:
+            latest[(r["annotator"], r["pair_id"])] = r
+    by_pair: dict[str, dict[str, int]] = defaultdict(dict)
+    for (who, pid), r in latest.items():
+        by_pair[pid][who] = int(r["label"])
+    a, b = [], []
+    for votes in by_pair.values():
+        if len(votes) >= 2:
+            x, y = list(votes.values())[:2]
+            a.append(x)
+            b.append(y)
+    per_person = Counter(who for who, _ in latest)
+    dist = Counter(min(v.values()) for v in by_pair.values())  # bất đồng: lấy nhãn thấp (quy tắc 1)
+    return {
+        "pairs_total": len(pair_ids),
+        "pairs_labeled": len(by_pair),
+        "pct": round(100 * len(by_pair) / len(pair_ids), 1) if pair_ids else 0.0,
+        "per_annotator": dict(sorted(per_person.items())),
+        "label_dist": {k: dist.get(int(k), 0) for k in LABEL_KEYS},
+        "overlap_pairs": len(a),
+        "kappa": cohen_kappa(a, b),
+        "kappa_quadratic": cohen_kappa(a, b, "quadratic"),
+        "gold": {pid: min(v.values()) for pid, v in by_pair.items()},
+    }
+
+
+def jd_text(doc) -> str:
+    parts = [("Yêu cầu", doc.requirements), ("Ưu tiên", doc.preferred),
+             ("Mô tả", doc.description)]  # fmt: skip
+    body = "\n\n".join(f"## {h}\n{t.strip()}" for h, t in parts if t and t.strip())
+    return body or (doc.jd_text or "").strip()
+
+
+# ---- Lệnh build ----------------------------------------------------------------------
+def _cv_files() -> list[tuple[str, Path]]:
+    """30 CV: (mã, đường dẫn). Mã ổn định theo thứ tự tên file trong từng nguồn."""
+    import yaml
+
+    from scripts.make_cv_samples import FONTS, make_pdf_1col
+
+    SOURCES["s"].mkdir(parents=True, exist_ok=True)
+    font = next((f for f in FONTS if Path(f).exists()), None)
+    personas = yaml.safe_load(PERSONAS.read_text(encoding="utf-8"))
+    for key, p in personas.items():
+        target = SOURCES["s"] / f"{key}.pdf"
+        if not target.exists():
+            p = {**p, "sections": [tuple(s) for s in p["sections"]]}
+            target.write_bytes(make_pdf_1col(p, font))
+    out = []
+    for prefix, folder in SOURCES.items():
+        files = sorted(f for f in folder.glob("*") if f.suffix.lower() in (".pdf", ".docx"))
+        out += [(f"{prefix}{i:02d}", f) for i, f in enumerate(files, 1)]
+    return out
+
+
+def cmd_build(args) -> int:
+    import numpy as np
+
+    from api.match import cv_chunk_list
+    from cvparser.pipeline import parse_cv
+    from embedding.embedder import from_env
+    from ingestion.crawl import load_env_file
+    from ranking.components import load_ranker_config
+    from ranking.engine import MatcherDB
+    from ranking.rank import CvInput, MatchFilters, allowed_jobs, rank
+    from ranking.semantic import CvVectorCache
+    from retrieval.bm25 import load_open_jobs, query_from_profile
+    from skillkit.levels.pipeline import SKILLS_YAML
+    from skillkit.taxonomy import load_taxonomy
+
+    load_env_file(("EMBEDDER", "CF_ACCOUNT_ID", "CF_API_TOKEN", args.dsn_env))
+    import os
+
+    dsn = (os.environ.get(args.dsn_env) or "").replace("+psycopg", "")
+    if not dsn:
+        print(f"thiếu {args.dsn_env} (.env)")
+        return 2
+    embedder = from_env()
+    if embedder is None:
+        print("thiếu khóa Workers AI: không có nguồn vector")
+        return 2
+    db = MatcherDB(dsn)  # phiên chỉ đọc (default_transaction_read_only=on)
+    snap = db.build_snapshot()
+    with db.connect() as conn:
+        docs = {d.id: d for d in load_open_jobs(conn)}
+        seniority = dict(conn.execute(
+            "select id, seniority::text from core.jobs where id = any(%s)", (list(docs),)
+        ).fetchall())  # fmt: skip
+    today = date.fromisoformat(args.as_of) if args.as_of else date.today()
+    usable = {j for j, d in docs.items() if len(jd_text(d)) >= MIN_JD_CHARS} & set(snap.jobs)
+    allowed = allowed_jobs(snap, MatchFilters(), today) & usable
+    print(f"kho: {snap.corpus_size} tin · đủ nội dung để chấm: {len(allowed)}")
+    cache = CvVectorCache(embedder)
+    tax, cfg = load_taxonomy(SKILLS_YAML), load_ranker_config()
+    cvs, per_cv, mapping = {}, {}, []
+    for code, path in _cv_files():
+        parsed = parse_cv(path.read_bytes(), filename=path.name, as_of=today)
+        if parsed["status"] == "failed":
+            print(f"  {code}: bỏ (không đọc được: {parsed['error']['code']})")
+            continue
+        prof = parsed["profile"]
+        skills = [{"skill_id": s["skill_id"], "name": s["name"],
+                   "evidence_level": s["evidence_level"]} for s in prof["skills"]]  # fmt: skip
+        cv = {"sections": parsed["sections"], "target_title": prof["target_title"],
+              "skills": skills}  # fmt: skip
+        vecs = np.asarray(cache.vectors_for_texts([c.content for c in cv_chunk_list(cv)]))
+        cv_in = CvInput({s["skill_id"]: s["evidence_level"] for s in skills},
+                        {s["skill_id"]: s["name"] for s in skills}, prof["years_exp"],
+                        query_from_profile(cv), vecs, cache.model)  # fmt: skip
+        kw = snap.keyword.score(cv_in.query_tokens) if cv_in.query_tokens else None
+        sem = snap.semantic.score(vecs, model=cache.model)
+        lists = {
+            "bm25": [j for j, _ in snap.keyword.top_k(kw, TOP, allowed)] if kw else [],
+            "vector": [j for j, _ in snap.semantic.top_k(sem, TOP, allowed)],
+            "hybrid": [s.job.id for s in rank(snap, cv_in, MatchFilters(), today, tax, cfg).results
+                       if s.job.id in allowed][:TOP],
+        }  # fmt: skip
+        per_cv[code] = merge_sources(lists)
+        cvs[code] = {"text": parsed["text_redacted"], "title": prof["target_title"],
+                     "years_exp": prof["years_exp"], "source": code[0]}  # fmt: skip
+        mapping.append({"cv": code, "file": str(path.relative_to(ROOT))})
+        print(f"  {code}: {prof['target_title']!r} · {len(per_cv[code])} tin "
+              f"(BM25 {len(lists['bm25'])}, vector {len(lists['vector'])}, "
+              f"hybrid {len(lists['hybrid'])})")  # fmt: skip
+    pairs = make_pairs(per_cv)
+    job_ids = sorted({p["job_id"] for p in pairs})
+    jobs = {}
+    for jid in job_ids:
+        m = snap.jobs[jid]
+        jobs[str(jid)] = {
+            "title": m.title, "company": m.company, "seniority": seniority.get(jid),
+            "years_exp_min": m.years_exp_min, "work_mode": m.work_mode,
+            "provinces": list(m.province_names), "text": jd_text(docs[jid]),
+            "url": f"https://jobmatch-web.dtt-jobmatch.workers.dev/viec-lam/{m.public_id}",
+        }  # fmt: skip
+    OUT.mkdir(parents=True, exist_ok=True)
+    POOL_JSON.write_text(json.dumps({
+        "built": today.isoformat(), "seed": SEED, "top": TOP, "corpus_size": snap.corpus_size,
+        "cvs": cvs, "jobs": jobs, "pairs": pairs,
+    }, ensure_ascii=False, indent=1), encoding="utf-8")  # fmt: skip
+    with (OUT / "_map.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["cv", "file"])
+        w.writeheader()
+        w.writerows(mapping)
+    src = Counter(len(p["sources"]) for p in pairs)
+    print(f"\n→ {POOL_JSON}: {len(cvs)} CV · {len(pairs)} cặp · {len(jobs)} tin · "
+          f"cặp do 1/2/3 nguồn gợi ý: {src[1]}/{src[2]}/{src[3]}")  # fmt: skip
+    return 0
+
+
+# ---- Lệnh assign: trang HTML gán nhãn --------------------------------------------------
+def render_html(annotator: str, pool: dict, pair_ids: list[str], guide: str) -> str:
+    pairs = {p["pair_id"]: p for p in pool["pairs"]}
+    items = [
+        {"id": pid, "cv": pairs[pid]["cv"], "job": str(pairs[pid]["job_id"])} for pid in pair_ids
+    ]  # fmt: skip — KHÔNG đưa `sources` vào trang
+    cvs = {c: pool["cvs"][c] for c in {i["cv"] for i in items}}
+    jobs = {j: pool["jobs"][j] for j in {i["job"] for i in items}}
+    data = json.dumps({"annotator": annotator, "items": items, "cvs": cvs, "jobs": jobs},
+                      ensure_ascii=False).replace("</", "<\\/")  # fmt: skip
+    page = TEMPLATE_FILE.read_text(encoding="utf-8")
+    page = page.replace("__ANNOTATOR__", html.escape(annotator)).replace("__GUIDE__", guide)
+    return page.replace("__DATA__", data)  # dữ liệu thay sau cùng: không bị thay nhầm lần nữa
+
+
+def cmd_assign(args) -> int:
+    pool = json.loads(POOL_JSON.read_text(encoding="utf-8"))
+    plan = assign(pool["pairs"], args.annotators, args.overlap)
+    guide = html.escape((ROOT / "docs/labeling/relevance_guide_v1.md").read_text(encoding="utf-8"))
+    (OUT / "assignment.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
+    LABELS_DIR.mkdir(parents=True, exist_ok=True)
+    for who, ids in plan.items():
+        (OUT / f"label_{who}.html").write_text(render_html(who, pool, ids, guide), encoding="utf-8")
+        print(f"  {who}: {len(ids)} cặp → {OUT / f'label_{who}.html'}")
+    return 0
+
+
+# ---- Lệnh merge ----------------------------------------------------------------------
+def cmd_merge(args) -> int:
+    pool = json.loads(POOL_JSON.read_text(encoding="utf-8"))
+    rows = []
+    for f in sorted(LABELS_DIR.glob("*.jsonl")):
+        rows += [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines() if line]
+    res = merge_labels(rows, {p["pair_id"] for p in pool["pairs"]})
+    (OUT / "gold.json").write_text(json.dumps(res["gold"], indent=1), encoding="utf-8")
+    lines = [
+        "# EN-04: tiến độ gán nhãn CV–JD",
+        "",
+        f"Pool {pool['built']} · {len(pool['cvs'])} CV · {res['pairs_total']} cặp "
+        f"(Top {pool['top']} BM25 ∪ vector ∪ hybrid, kho {pool['corpus_size']} tin)",
+        "",
+        "| Chỉ số | Giá trị |",
+        "|---|---|",
+        f"| Cặp đã có nhãn | {res['pairs_labeled']}/{res['pairs_total']} ({res['pct']}%,"
+        " mục tiêu ≥ 50% trước review Sprint 5) |",
+        f"| Theo người | {', '.join(f'{k} {v}' for k, v in res['per_annotator'].items()) or '–'} |",
+        f"| Phân bố nhãn 0/1/2/3 | {' / '.join(str(v) for v in res['label_dist'].values())} |",
+        f"| Cặp chấm chồng | {res['overlap_pairs']} · kappa {res['kappa']} · kappa bậc hai "
+        f"{res['kappa_quadratic']} (mục tiêu ≥ 0,6) |",
+        "",
+    ]
+    REPORT_MD.write_text("\n".join(lines), encoding="utf-8")
+    print("\n".join(lines))
+    return 0
+
+
+TEMPLATE_FILE = ROOT / "scripts" / "label_pool_template.html"  # trang 1 file, không cần mạng
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build")
+    b.add_argument("--as-of", help="ngày tính tin còn hạn (YYYY-MM-DD)")
+    b.add_argument("--dsn-env", default="MATCHER_DATABASE_URL",
+                   help="biến chứa chuỗi kết nối chỉ đọc (mặc định role matcher_ro)")  # fmt: skip
+    b.set_defaults(fn=cmd_build)
+    a = sub.add_parser("assign")
+    a.add_argument("--annotators", nargs="+", default=["duy", "tung", "thinh"])
+    a.add_argument("--overlap", type=float, default=0.1)
+    a.set_defaults(fn=cmd_assign)
+    m = sub.add_parser("merge")
+    m.set_defaults(fn=cmd_merge)
+    args = p.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

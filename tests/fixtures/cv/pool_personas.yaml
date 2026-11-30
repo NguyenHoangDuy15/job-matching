@@ -1,0 +1,181 @@
+# EN-04 / S4-D08: 10 CV GIẢ LẬP bù các nhóm còn thiếu trong pool 30 CV gán nhãn (20 CV kia đều
+# ~4 năm, nghề IT phổ biến). Không phải CV thật: tên, email @example.com, SĐT 0912 000 2xx đều giả.
+# scripts/build_label_pool.py sinh PDF từ file này (scripts/make_cv_samples.make_pdf_1col).
+# Nhóm bù: Intern/Fresher, Junior, Senior/Lead, chuyển ngành, nghề gần IT, nghề IT ít gặp.
+
+sim01:
+  group: intern
+  name: Trần Minh Khoa
+  contact: ["Email: khoa.tran@example.com", "Điện thoại: 0912 000 201"]
+  title: Thực tập sinh Lập trình Java
+  sections:
+    - - MỤC TIÊU NGHỀ NGHIỆP
+      - ["Tìm vị trí thực tập Backend Java để áp dụng kiến thức Spring Boot vào sản phẩm thật."]
+    - - HỌC VẤN
+      - ["Đại học Bách khoa Hà Nội | Kỹ thuật phần mềm | 2022 – 2026 (năm cuối) | GPA 3.2/4"]
+    - - DỰ ÁN
+      - - "Đồ án môn học: Hệ thống đặt phòng khách sạn | 02/2025 – 06/2025"
+        - "- Viết REST API bằng Java Spring Boot, lưu dữ liệu MySQL"
+        - "- Đăng nhập bằng JWT, viết unit test bằng JUnit"
+        - "- Quản lý mã nguồn bằng Git, làm việc nhóm 4 người theo Scrum"
+    - - KỸ NĂNG
+      - ["Java, Spring Boot, MySQL, Git, HTML/CSS cơ bản, tiếng Anh đọc hiểu tài liệu"]
+
+sim02:
+  group: career_switch
+  name: Lê Thu Hà
+  contact: ["Email: ha.le@example.com", "Điện thoại: 0912 000 202"]
+  title: Lập trình viên Frontend (chuyển ngành từ kế toán)
+  sections:
+    - - MỤC TIÊU NGHỀ NGHIỆP
+      - ["Chuyển sang lập trình Frontend sau khóa học 6 tháng, mong muốn vị trí Fresher/Junior."]
+    - - KINH NGHIỆM LÀM VIỆC
+      - - "Công ty TNHH Thương mại Hòa Phát Đạt | 07/2019 – 03/2025"
+        - "Kế toán tổng hợp"
+        - "- Lập báo cáo tài chính tháng, quý; đối chiếu công nợ"
+        - "- Dùng Excel nâng cao (VLOOKUP, Pivot Table) và phần mềm MISA"
+    - - DỰ ÁN CÁ NHÂN
+      - - "Trang quản lý chi tiêu cá nhân | 2025"
+        - "- Xây dựng giao diện bằng ReactJS và TypeScript, gọi REST API"
+        - "- Responsive với Tailwind CSS, triển khai lên Vercel"
+    - - HỌC VẤN
+      - ["Khóa học Frontend Developer, trung tâm đào tạo lập trình | 04/2025 – 10/2025", "Đại học Kinh tế Quốc dân | Kế toán | 2015 – 2019"]
+    - - KỸ NĂNG
+      - ["ReactJS, TypeScript, JavaScript, HTML/CSS, Tailwind CSS, Git, Excel"]
+
+sim03:
+  group: junior
+  name: Phạm Quốc Bảo
+  contact: ["Email: bao.pham@example.com", "Điện thoại: 0912 000 203"]
+  title: Data Analyst
+  sections:
+    - - KINH NGHIỆM LÀM VIỆC
+      - - "Công ty Cổ phần Bán lẻ Phương Nam | 09/2024 – nay"
+        - "Data Analyst"
+        - "- Viết truy vấn SQL trên PostgreSQL để báo cáo doanh số hằng tuần"
+        - "- Xây dựng 6 dashboard Power BI cho phòng kinh doanh"
+        - "- Làm sạch dữ liệu bằng Python pandas"
+    - - HỌC VẤN
+      - ["Đại học Kinh tế TP.HCM | Hệ thống thông tin quản lý | 2020 – 2024"]
+    - - KỸ NĂNG
+      - ["SQL, Power BI, Excel, Python (pandas), Google Analytics"]
+
+sim04:
+  group: senior_lead
+  name: Đỗ Hoàng Long
+  contact: ["Email: long.do@example.com", "Điện thoại: 0912 000 204"]
+  title: Tech Lead Backend Java
+  sections:
+    - - KINH NGHIỆM LÀM VIỆC
+      - - "Công ty Cổ phần Fintech Ánh Dương | 01/2020 – nay"
+        - "Tech Lead Backend"
+        - "- Dẫn dắt nhóm 9 kỹ sư, thiết kế kiến trúc microservices cho ví điện tử"
+        - "- Chuyển hệ thống monolith sang Spring Cloud, Kafka, Kubernetes trên AWS"
+        - "- Phỏng vấn tuyển dụng, review code, đặt chuẩn CI/CD"
+        - "Công ty TNHH Giải pháp Ngân hàng Việt | 07/2015 – 12/2019"
+        - "Senior Java Developer"
+        - "- Phát triển core banking bằng Java, Oracle, tối ưu truy vấn PL/SQL"
+    - - HỌC VẤN
+      - ["Đại học Công nghệ, ĐHQG Hà Nội | Công nghệ thông tin | 2011 – 2015"]
+    - - KỸ NĂNG
+      - ["Java, Spring Boot, Spring Cloud, Kafka, Kubernetes, AWS, Oracle, PostgreSQL, thiết kế hệ thống, quản lý nhóm"]
+
+sim05:
+  group: manager
+  name: Vũ Thanh Tâm
+  contact: ["Email: tam.vu@example.com", "Điện thoại: 0912 000 205"]
+  title: Quản lý dự án phần mềm (IT Project Manager)
+  sections:
+    - - KINH NGHIỆM LÀM VIỆC
+      - - "Công ty Cổ phần Phần mềm Đông Á | 03/2019 – nay"
+        - "Project Manager"
+        - "- Quản lý 4 dự án outsource cho khách hàng Nhật, nhóm 12–20 người"
+        - "- Lập kế hoạch, theo dõi tiến độ trên Jira, báo cáo khách hàng hằng tuần"
+        - "- Áp dụng Scrum, quản lý rủi ro và ngân sách dự án"
+        - "Công ty TNHH Công nghệ Sao Bắc | 06/2016 – 02/2019"
+        - "Business Analyst rồi Scrum Master"
+    - - CHỨNG CHỈ
+      - ["PMP (2021), Professional Scrum Master I (2018), tiếng Nhật N3"]
+    - - KỸ NĂNG
+      - ["Quản lý dự án, Scrum, Jira, Confluence, MS Project, giao tiếp khách hàng"]
+
+sim06:
+  group: adjacent
+  name: Ngô Đức Thịnh
+  contact: ["Email: thinh.ngo@example.com", "Điện thoại: 0912 000 206"]
+  title: Chuyên viên Hỗ trợ kỹ thuật IT (IT Helpdesk)
+  sections:
+    - - KINH NGHIỆM LÀM VIỆC
+      - - "Công ty Cổ phần Logistics Miền Trung | 05/2022 – nay"
+        - "Nhân viên IT Helpdesk"
+        - "- Hỗ trợ 300 nhân viên về máy tính, máy in, Microsoft 365"
+        - "- Quản trị Active Directory, cấp quyền tài khoản, cài đặt phần mềm"
+        - "- Cấu hình mạng LAN, Wi-Fi, xử lý sự cố ticket trên hệ thống Helpdesk"
+    - - CHỨNG CHỈ
+      - ["CompTIA A+, CCNA (2023)"]
+    - - KỸ NĂNG
+      - ["Windows Server, Active Directory, Microsoft 365, mạng LAN, xử lý sự cố phần cứng"]
+
+sim07:
+  group: niche
+  name: Hoàng Văn Nam
+  contact: ["Email: nam.hoang@example.com", "Điện thoại: 0912 000 207"]
+  title: Kỹ sư phần mềm nhúng (Embedded / IoT)
+  sections:
+    - - KINH NGHIỆM LÀM VIỆC
+      - - "Công ty TNHH Điện tử Thông minh Hải Âu | 08/2021 – nay"
+        - "Embedded Software Engineer"
+        - "- Lập trình firmware C/C++ cho vi điều khiển STM32 và ESP32"
+        - "- Viết driver cảm biến qua I2C, SPI, UART; chạy FreeRTOS"
+        - "- Kết nối thiết bị IoT với MQTT, cập nhật firmware OTA"
+    - - HỌC VẤN
+      - ["Đại học Bách khoa Đà Nẵng | Kỹ thuật điện tử viễn thông | 2017 – 2021"]
+    - - KỸ NĂNG
+      - ["C, C++, STM32, ESP32, FreeRTOS, MQTT, Linux nhúng, Git"]
+
+sim08:
+  group: niche
+  name: Trịnh Gia Huy
+  contact: ["Email: huy.trinh@example.com", "Điện thoại: 0912 000 208"]
+  title: Lập trình viên Game Unity
+  sections:
+    - - KINH NGHIỆM LÀM VIỆC
+      - - "Công ty Cổ phần Trò chơi Mây Hồng | 02/2022 – nay"
+        - "Unity Developer"
+        - "- Phát triển 3 game mobile casual bằng Unity và C#, hơn 1 triệu lượt tải"
+        - "- Tối ưu hiệu năng render, quản lý asset bundle, tích hợp quảng cáo AdMob"
+        - "- Làm việc cùng game designer, artist theo sprint 2 tuần"
+    - - KỸ NĂNG
+      - ["Unity, C#, Git, Firebase, tối ưu đồ họa mobile"]
+
+sim09:
+  group: niche
+  name: Lý Thị Mai
+  contact: ["Email: mai.ly@example.com", "Điện thoại: 0912 000 209"]
+  title: Quản trị cơ sở dữ liệu (DBA)
+  sections:
+    - - KINH NGHIỆM LÀM VIỆC
+      - - "Ngân hàng TMCP Phú Quý | 04/2019 – nay"
+        - "Database Administrator"
+        - "- Quản trị Oracle 19c và PostgreSQL cho 30 hệ thống nghiệp vụ"
+        - "- Sao lưu, khôi phục, dựng Data Guard; tối ưu truy vấn và index"
+        - "- Viết script tự động bằng Shell và Python, giám sát bằng Zabbix"
+    - - CHỨNG CHỈ
+      - ["Oracle Certified Professional (OCP) 2020"]
+    - - KỸ NĂNG
+      - ["Oracle, PostgreSQL, SQL, PL/SQL, Linux, Shell script, Python, sao lưu và phục hồi"]
+
+sim10:
+  group: adjacent
+  name: Đặng Phương Linh
+  contact: ["Email: linh.dang@example.com", "Điện thoại: 0912 000 210"]
+  title: Chuyên viên tư vấn triển khai ERP (SAP)
+  sections:
+    - - KINH NGHIỆM LÀM VIỆC
+      - - "Công ty Cổ phần Tư vấn Giải pháp Doanh nghiệp Việt | 06/2020 – nay"
+        - "SAP FI/CO Consultant"
+        - "- Triển khai SAP S/4HANA phân hệ tài chính kế toán cho 5 doanh nghiệp sản xuất"
+        - "- Thu thập yêu cầu, cấu hình hệ thống, đào tạo người dùng cuối"
+        - "- Viết tài liệu đặc tả, phối hợp lập trình viên ABAP"
+    - - KỸ NĂNG
+      - ["SAP FI/CO, SAP S/4HANA, phân tích nghiệp vụ, SQL cơ bản, Excel, tiếng Anh giao tiếp"]
