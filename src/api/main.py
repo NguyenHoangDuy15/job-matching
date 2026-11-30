@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 
 from api.cv import router as cv_router
 from api.match import router as match_router
+from api.match_single import router as match_single_router
 from api.metrics import MetricsMiddleware, MetricsRecorder
 from api.settings import get_settings
 from api.worker import ParsePool
@@ -77,6 +78,7 @@ app.add_middleware(
 app.add_middleware(MetricsMiddleware)  # thêm sau cùng = bọc ngoài cùng, đo cả thời gian CORS
 app.include_router(cv_router)
 app.include_router(match_router)
+app.include_router(match_single_router)
 
 
 @app.exception_handler(HTTPException)

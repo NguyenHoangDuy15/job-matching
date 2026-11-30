@@ -194,8 +194,7 @@ def read_cv(sb: SupabaseClient, cv_id: str, model: str | None) -> dict:
 
 def _match(request: Request, body: MatchRequest, user: User, settings: Settings) -> tuple:
     from ranking.components import load_ranker_config
-    from ranking.rank import CvInput, MatchFilters, SignalsCache, rank, skill_rows
-    from retrieval.bm25 import query_from_profile
+    from ranking.rank import MatchFilters, SignalsCache, rank, skill_rows
     from skillkit.levels.pipeline import SKILLS_YAML
     from skillkit.taxonomy import load_taxonomy
 
@@ -231,18 +230,8 @@ def _match(request: Request, body: MatchRequest, user: User, settings: Settings)
             vectors = None
 
         cfg = load_ranker_config()
-        skills = {s["skill_id"]: s["evidence_level"] for s in cv.get("skills") or []}
-        names = {s["skill_id"]: s.get("name") or s["skill_id"] for s in cv.get("skills") or []}
-        cv_input = CvInput(
-            skills=skills,
-            skill_names=names,
-            years_exp=None if cv.get("years_exp") is None else float(cv["years_exp"]),
-            query_tokens=query_from_profile(
-                {"target_title": cv.get("target_title"), "skills": cv.get("skills") or []}
-            ),
-            vectors=vectors,
-            vectors_model=getattr(cache, "model", None),
-        )
+        cv_input = build_cv_input(cv, vectors, cache)
+        names = cv_input.skill_names
         filters = MatchFilters(
             tuple(body.filters.provinces), tuple(dict.fromkeys(body.filters.work_modes))
         )
@@ -346,6 +335,23 @@ def _match(request: Request, body: MatchRequest, user: User, settings: Settings)
 
 
 _TAX = {}
+
+
+def build_cv_input(cv: dict, vectors, cache):
+    """CvInput từ hồ sơ CV đọc qua RPC. /match/jobs và /match/single-jd dùng CHUNG hàm này nên
+    cùng CV ra cùng truy vấn BM25, cùng vector (S5-D01: cùng tin ra cùng điểm)."""
+    from ranking.rank import CvInput
+    from retrieval.bm25 import query_from_profile
+
+    skills = cv.get("skills") or []
+    return CvInput(
+        skills={s["skill_id"]: s["evidence_level"] for s in skills},
+        skill_names={s["skill_id"]: s.get("name") or s["skill_id"] for s in skills},
+        years_exp=None if cv.get("years_exp") is None else float(cv["years_exp"]),
+        query_tokens=query_from_profile({"target_title": cv.get("target_title"), "skills": skills}),
+        vectors=vectors,
+        vectors_model=getattr(cache, "model", None),
+    )
 
 
 def warm_rank(snapshot):
