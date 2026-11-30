@@ -1,5 +1,5 @@
 -- =====================================================================================
---  Migration 0022 — Vá luồng đăng ký HR và cô lập dữ liệu theo công ty (S5-T01, US-22)
+--  Migration 0023 — Vá luồng đăng ký HR và cô lập dữ liệu theo công ty (S5-T01, US-22)
 --  Bảng app.organizations, app.hr_requests, core.jobs.origin/org_id và RLS theo org đã có
 --  từ 0001. Migration này vá các lỗ còn hở:
 --    1. hr_requests_one_pending : mỗi user chỉ có tối đa một yêu cầu đang chờ duyệt.

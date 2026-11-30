@@ -173,7 +173,7 @@ begin
   exception when insufficient_privilege then
     insert into results values ('seeker cannot call admin_set_role', 'denied', 'denied');
   end;
-  -- Seeker tạo yêu cầu HR và thử tự UPDATE status = 'approved' → 0022 bỏ quyền ghi trực tiếp, phải bị chặn
+  -- Seeker tạo yêu cầu HR và thử tự UPDATE status = 'approved' → 0023 bỏ quyền ghi trực tiếp, phải bị chặn
   v_req_id := api.request_hr_account('Công ty Tự Phong', 'https://tuphong.vn', 'seeker@tuphong.vn', 'HR');
   begin
     update app.hr_requests set status = 'approved' where id = v_req_id;
@@ -1272,7 +1272,7 @@ exception when insufficient_privilege then
 end $$;
 reset role;
 
--- ===== S5-T01: cô lập dữ liệu theo công ty + luồng đăng ký HR (migration 0022) =====
+-- ===== S5-T01: cô lập dữ liệu theo công ty + luồng đăng ký HR (migration 0023) =====
 -- Thêm ở cuối file để không đổi số JD mà các test phía trên đang đếm.
 insert into core.jobs (origin, org_id, title, title_norm, is_draft)
 values ('hr', '10000000-0000-0000-0000-00000000000b', 'JD nháp B', 'jd nhap b', true);
@@ -1380,6 +1380,9 @@ do $$ begin
   insert into results values ('S5 v_admin_hr_requests: anon không có quyền', 'đọc được', 'bị chặn');
 exception when insufficient_privilege then
   insert into results values ('S5 v_admin_hr_requests: anon không có quyền', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
 -- Test nhóm 8 (S5-D01, migration 0022): chấm một JD — tin có sẵn hoặc JD dán (user_paste riêng tư)
 set role authenticated;
 set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
