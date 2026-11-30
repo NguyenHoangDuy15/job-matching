@@ -156,6 +156,13 @@ Số liệu lúc soạn (26/11 sáng): 1.466 tin đang mở; API nạp kho 1.466
 
 ## 6. Góp ý trong buổi review (cho S4-H07, S4-D09, S4-T08)
 
+Phần matching (S4-D09, Duy): các điểm còn thiếu đã nêu ở mục 4, xử lý sau buổi review. Góp ý
+của giảng viên về matching (nếu có) ghi thêm dòng bên dưới.
+
 | #   | Góp ý | Phần | Người xử lý | Trạng thái |
 | --- | ----- | ---- | ----------- | ---------- |
-|     |       |      |             |            |
+| M1  | Ví dụ JSON ở `docs/api/match-jobs.md` ghi `score: 82.4`, thành phần cho ra 84,9 | Matching | Duy | Đã sửa (84,9) |
+| M2  | Header `Server-Timing` chưa mở qua CORS, web không đọc được thời gian từng bước | Matching | Duy | Đã sửa (`expose_headers`) |
+| M3  | Nạp kho tin lỗi (ví dụ sai mật khẩu `matcher_ro`) không có log, `/health` chỉ báo `ready: false` | Matching | Duy | Đã sửa (log + `matcher.last_error`, che mật khẩu) |
+| M4  | Render gói Free ngủ sau 15 phút; lần đầu sau khi thức nạp kho ~40 giây, quá giới hạn chờ 30 giây của trang | Matching | Duy | Giới hạn đã biết: mở `/health` trước khi demo; keepwarm 10 phút/lần |
+| M5  | Điểm lúc lưu việc chưa lưu trong DB (Việc đã lưu hiện "—") | Matching | Duy | Chuyển Sprint 5 |
