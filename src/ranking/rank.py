@@ -168,6 +168,34 @@ def _signals(snapshot: Snapshot, cv: CvInput, cache: SignalsCache | None):
     return kw, sem
 
 
+def score_job(
+    job: JobMeta,
+    cv: CvInput,
+    k: float | None,
+    e: float | None,
+    tax,
+    cfg: RankerConfig,
+) -> ScoredJob | None:
+    """Chấm MỘT tin khi đã có K, E (phân vị toàn kho). Top N (rank) và chấm lẻ
+    (/match/single-jd, S5-D01) cùng gọi hàm này, nên cùng tin + cùng CV ra cùng điểm."""
+    match = m_score([(s, lvl) for s, _, lvl in job.skills], cv.skills, tax, cfg)
+    comps = {
+        "K": k,
+        "M": match.score if match is not None else None,
+        "E": e,
+        "X": x_score(cv.years_exp, job.years_exp_min, job.seniority, cfg),
+    }
+    combined = combine(comps, cfg)
+    if combined.h is None:
+        return None
+    return ScoredJob(job, combined, match, explain(job, combined, match, cv.years_exp, cfg))
+
+
+def signals(snapshot: Snapshot, cv: CvInput, cache: SignalsCache | None = None):
+    """(K, E) của CV trên toàn kho, dùng chung cache với Top N."""
+    return _signals(snapshot, cv, cache)
+
+
 def rank(
     snapshot: Snapshot,
     cv: CvInput,
@@ -198,19 +226,11 @@ def rank(
     scored: list[ScoredJob] = []
     for job_id in candidates:
         job = snapshot.jobs[job_id]
-        match = m_score([(s, lvl) for s, _, lvl in job.skills], cv.skills, tax, cfg)
-        comps = {
-            "K": kw.k_of(job_id) if kw is not None else None,
-            "M": match.score if match is not None else None,
-            "E": sem.e_of(job_id) if sem is not None else None,
-            "X": x_score(cv.years_exp, job.years_exp_min, job.seniority, cfg),
-        }
-        combined = combine(comps, cfg)
-        if combined.h is None:
-            continue
-        scored.append(
-            ScoredJob(job, combined, match, explain(job, combined, match, cv.years_exp, cfg))
-        )
+        k = kw.k_of(job_id) if kw is not None else None
+        e = sem.e_of(job_id) if sem is not None else None
+        hit = score_job(job, cv, k, e, tax, cfg)
+        if hit is not None:
+            scored.append(hit)
     scored.sort(key=lambda s: (-s.score, -(s.combined.components.get("E") or 0.0), s.job.id))
     return RankOutput(scored[:keep], len(allowed), len(candidates), snapshot.corpus_size, notes)
 

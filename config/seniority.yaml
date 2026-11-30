@@ -14,6 +14,10 @@ title:
     - '\bmanager\b'
   lead:
     - '\b(tech|team|technical|engineering|qa|test|dev|project) lead(er)?\b'
+    # S5-D01: "Manual Tester Lead", "Testlead", "Business Analyst Leader" (trước bị bỏ sót, S4-D06 lỗi 4)
+    - '\b(tester|qc|developer|engineer|analyst|designer|devops|data|ba) lead(er)?\b'
+    - '\btest ?lead(er)?\b'
+    - '\(lead(er)?\)'
     - '\blead (developer|engineer|dev|qa|tester|designer|data|software|backend|frontend|mobile|devops|ai|ml|ba|business)\b'
     - '\btruong nhom\b'
     - '\bprincipal\b'
