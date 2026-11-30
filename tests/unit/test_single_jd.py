@@ -85,7 +85,8 @@ def test_pasted_jd_scored_against_corpus_and_saved_privately(make_client):
     assert 0 <= body["score"] <= 100
     assert all(v is None or 0 <= v <= 1 for v in body["components"].values())
     assert body["job"]["years_exp_min"] == 3 and body["job"]["in_corpus"] is False
-    assert {m["skill_id"] for m in body["gap"]["strong"]} >= {"python"}
+    strong = {it["skill_id"] for it in body["gap"]["items"] if it["group"] == "strong"}
+    assert "python" in strong
     saved = next(b for n, b in fake.calls if n == "save_single_match")
     assert saved["p_job_id"] is None and len(saved["p_jd"]["sha256"]) == 64
     assert saved["p_result"]["score"] == body["score"]

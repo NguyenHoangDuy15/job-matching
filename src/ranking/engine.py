@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import date
 
+from ranking.gap import MarketIndex, load_market
 from ranking.semantic import SemanticIndex
 from retrieval.bm25 import KeywordIndex, load_open_jobs
 
@@ -22,7 +23,7 @@ _OPEN = (
 )
 _META_SQL = f"""
 select j.id, j.public_id::text, j.title, c.name, j.work_mode::text, j.valid_through, j.apply_url,
-       j.years_exp_min::float8, j.seniority::text,
+       j.years_exp_min::float8, j.seniority::text, j.job_family_id,
        coalesce(array_agg(l.province_code order by l.province_code)
                 filter (where l.province_code is not null), '{{}}') as provinces,
        coalesce(array_agg(p.name order by l.province_code)
@@ -65,6 +66,7 @@ class JobMeta:
     province_names: tuple[str, ...] = ()
     skills: tuple[tuple[str, str, str], ...] = ()  # (slug, tên, required | preferred)
     seniority: str | None = None  # core.seniority: lead, manager… (X dùng mức sàn số năm)
+    family_id: int | None = None  # ref.job_families (S5-D02: % thị trường trong nhóm nghề)
 
 
 @dataclass(frozen=True)
@@ -74,6 +76,7 @@ class Snapshot:
     semantic: SemanticIndex
     built_at: float = field(default_factory=time.time)
     load_seconds: float = 0.0
+    market: MarketIndex = field(default_factory=MarketIndex)  # % thị trường tuần mới nhất
 
     @property
     def corpus_size(self) -> int:
@@ -91,6 +94,7 @@ def load_snapshot(conn) -> Snapshot:
         skill_rows = conn.execute(_SKILLS_SQL).fetchall()
         docs = load_open_jobs(conn)
         semantic = SemanticIndex.from_db(conn)
+        market = load_market(conn)
     skills: dict[int, list[tuple[str, str, str]]] = {}
     for job_id, slug, name, level in skill_rows:
         skills.setdefault(job_id, []).append((slug, name, level))
@@ -105,14 +109,15 @@ def load_snapshot(conn) -> Snapshot:
             apply_url=r[6],
             years_exp_min=r[7],
             seniority=r[8],
-            provinces=tuple(r[9]),
-            province_names=tuple(r[10]),
+            family_id=r[9],
+            provinces=tuple(r[10]),
+            province_names=tuple(r[11]),
             skills=tuple(skills.get(r[0], ())),
         )
         for r in meta_rows
     }
     keyword = KeywordIndex.build([d for d in docs if d.id in jobs])
-    return Snapshot(jobs, keyword, semantic, load_seconds=time.perf_counter() - t)
+    return Snapshot(jobs, keyword, semantic, load_seconds=time.perf_counter() - t, market=market)
 
 
 class MatcherDB:
@@ -142,6 +147,15 @@ class MatcherDB:
         """Mở sẵn kết nối lúc khởi động: lượt Top N đầu không phải chờ mở kết nối (~0,5 s)."""
         with contextlib.suppress(Exception):  # lỗi mạng lúc khởi động: lượt đầu thử lại
             self.still_open([0])
+
+    def job_skill_evidence(self, job_id: int) -> dict[str, str | None]:
+        """Câu JD chứa từng kỹ năng của MỘT tin (đoạn trích song song, S5-D02)."""
+        sql = (
+            "select s.slug, js.evidence from core.job_skills js join ref.skills s on "
+            "s.id = js.skill_id where js.job_id = %(id)s"
+        )
+        with self.connect() as conn:
+            return dict(conn.execute(sql, {"id": job_id}).fetchall())
 
     def job_text(self, public_id: str) -> dict | None:
         """Tin crawl theo public_id, kể cả đã đóng / hết hạn (S5-D01: link cũ vẫn chấm được)."""

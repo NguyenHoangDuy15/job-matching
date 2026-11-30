@@ -43,7 +43,28 @@ Gửi đúng **một** trong `job_public_id`, `jd_text`, `file`.
   "skills_matched": [{"skill_id": "java", "skill": "Java", "level": "required", "via": null,
                       "relation": "exact", "evidence": "strong"}],
   "skills_missing": [{"skill_id": "kafka", "skill": "Kafka", "level": "required"}],
-  "gap": {"missing": [...], "weak": [...], "strong": [...]},
+  "gap": {
+    "family": {"id": 1, "name": "Backend"},
+    "counts": {"missing": 1, "weak": 1, "strong": 1},
+    "items": [
+      {"skill_id": "kafka", "skill": "Kafka", "level": "required", "group": "missing",
+       "relation": null, "via": null, "via_skill": null, "evidence": null, "credit": 0,
+       "jd_snippet": {"text": "…xây dựng hệ thống xử lý sự kiện với Kafka hoặc RabbitMQ…", "highlight": [37, 42]},
+       "cv_snippet": null, "cv_section": null, "cv_section_vi": null,
+       "market_share": {"share": 0.236, "volume": 33, "n_open": 140, "family_id": 1, "family": "Backend",
+                        "week": "2026-11-30", "family_fallback": false},
+       "action": "Đã dùng thật? Thêm vào Hồ sơ CV (nhãn Tự thêm)."},
+      {"skill_id": "docker", "skill": "Docker", "level": "required", "group": "weak",
+       "relation": "exact", "evidence": "listed", "credit": 0.7,
+       "jd_snippet": {"text": "Đóng gói và triển khai dịch vụ bằng Docker", "highlight": [36, 42]},
+       "cv_snippet": {"text": "Kỹ năng: Java, Spring, Docker, Git", "highlight": [23, 29]},
+       "cv_section": "skills", "cv_section_vi": "Kỹ năng", "market_share": {"share": 0.35, "...": "…"},
+       "action": "Thêm 1 câu vào Kinh nghiệm/Dự án để thành \"có bằng chứng\"."},
+      {"skill_id": "java", "skill": "Java", "level": "required", "group": "strong", "relation": "exact",
+       "evidence": "strong", "jd_snippet": {"…": "…"}, "cv_snippet": {"…": "…"},
+       "cv_section": "experience", "cv_section_vi": "Kinh nghiệm", "action": null}
+    ]
+  },
   "warnings": [{"code": "components_dropped", "missing": ["X"],
                 "message_vi": "Điểm chỉ dựa trên 3/4 thành phần, trọng số đã chia lại (tổng vẫn bằng 1)."}],
   "engine_version": "ranker-v1.1",
@@ -60,9 +81,14 @@ Gửi đúng **một** trong `job_public_id`, `jd_text`, `file`.
 | `job.in_corpus` | `true`: tin đang mở trong kho, điểm bằng Top N. `false`: JD dán / file / tin đã đóng |
 | `job.origin` | `user_paste`: JD người dùng dán, **không** hiện Lưu việc, Xem tin, Ứng tuyển |
 | `score`, `components`, `weights_used`, `explanation`, `skills_*` | Như `/match/jobs` |
-| `gap.missing` | Kỹ năng JD yêu cầu mà CV chưa có (bắt buộc trước) |
-| `gap.weak` | Có nhưng chưa thể hiện rõ: chỉ liệt kê, tự thêm, hoặc khớp qua kỹ năng liên quan |
-| `gap.strong` | Có bằng chứng trong kinh nghiệm / dự án |
+| `gap.items[]` | Bảng kỹ năng (S5-D02, US-21), **đã sắp**: `missing` → `weak` → `strong`; trong mỗi nhóm bắt buộc trước, rồi % thị trường giảm dần. Hiện đúng thứ tự trả về |
+| `items[].group` | `missing` **CV chưa thể hiện** (không dùng chữ "không biết") · `weak` có nhưng chưa thể hiện rõ: chỉ liệt kê, tự thêm, hoặc chỉ khớp qua kỹ năng cha / anh em · `strong` có bằng chứng trong kinh nghiệm / dự án |
+| `items[].via_skill` | Khớp qua kỹ năng liên quan của CV: hiện "Hibernate (qua Spring Data JPA)". Đoạn trích CV là của kỹ năng này |
+| `items[].jd_snippet`, `cv_snippet` | Đoạn trích song song (≤ 160 ký tự, "…" khi cắt). `highlight` = [đầu, cuối) của tên kỹ năng trong `text` để tô vàng; `null` = không tô. `cv_snippet = null`: "Không thấy trong CV" (hoặc kỹ năng tự thêm, không có câu trích) |
+| `items[].cv_section_vi` | Mục CV chứa câu trích: Kinh nghiệm, Dự án, Kỹ năng, Giới thiệu… |
+| `items[].market_share` | % tin đang mở **trong nhóm nghề của tin** yêu cầu kỹ năng (`mart.skill_weekly`, tuần mới nhất). Rê chuột: `volume`/`n_open` tin, tuần `week`. `family_fallback = true`: nhóm nghề quá ít tin (< 20) hoặc JD dán không rõ nhóm → số của **mọi nhóm nghề**, ghi rõ trên UI. `null`: chưa có số liệu |
+| `items[].action` | Việc nên làm ở cột "Làm gì tiếp"; `null` với kỹ năng đã có bằng chứng |
+| `gap.family` | Nhóm nghề dùng tính % (0 = mọi nhóm nghề) |
 | `warnings[]` | `no_skills` (AC US-20: "Không đủ thông tin kỹ năng"), `few_skills` (≤ 3 kỹ năng), `short_jd`, `components_dropped`, `cv_not_confirmed`, `job_closed`. Hiện `message_vi` |
 | `request_id` | Id lượt chấm (`app.match_requests`, `kind = seeker_single`), cho đường dẫn `/cham-do-khop/{request_id}`. `null` nếu ghi lịch sử lỗi (kết quả vẫn dùng được) |
 
@@ -93,7 +119,7 @@ chỉ lấy `origin = 'crawled'`, nên JD dán không bao giờ lộ cho ngườ
 
 ## Cấu hình
 
-Cần migration `db/migrations/0022_single_jd_match.sql` (RPC `api.save_single_match`,
+Cần migration `db/migrations/0022_single_jd_match.sql` và `0025_skill_gap.sql` (thiếu 0025: `market_share = null`, `cv_snippet = null`) (RPC `api.save_single_match`,
 `api.get_single_match`); thiếu thì API vẫn trả kết quả, `request_id = null`. Dùng chung
 `MATCHER_DATABASE_URL`, khóa Workers AI với `/match/jobs`. Header `Server-Timing`: `file`,
 `cv_read`, `signals`, `jd_prepare`, `jd_score`, `save`, `total`.

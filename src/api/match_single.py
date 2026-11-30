@@ -122,11 +122,11 @@ def _analyzer(state):
 
 def _single(request: Request, cv_id: uuid.UUID, src: dict, user: User, settings: Settings):
     from ranking.components import load_ranker_config
-    from ranking.rank import SignalsCache, job_skill_names, signals
+    from ranking.gap import build_gap
+    from ranking.rank import SignalsCache, job_skill_names, signals, skill_rows
     from ranking.single import (
         JdError,
         _warn,
-        gap,
         prepare_jd,
         score_external,
         score_in_corpus,
@@ -214,7 +214,29 @@ def _single(request: Request, cv_id: uuid.UUID, src: dict, user: User, settings:
             job = jd.as_meta()
 
         names = {**job_skill_names([job]), **cv_input.skill_names}
-        g = gap(scored, names)
+        t = time.perf_counter()
+        if jd is not None:
+            jd_evidence = jd.evidence
+        else:
+            lookup = getattr(state.matcher_db, "job_skill_evidence", None) if hasattr(
+                state, "matcher_db") else None  # fmt: skip
+            try:
+                jd_evidence = lookup(job.id) if lookup else {}
+            except Exception:  # noqa: BLE001 — thiếu đoạn trích JD không chặn kết quả
+                log.exception("đọc đoạn trích JD lỗi job_id=%s", job.id)
+                jd_evidence = {}
+        g = build_gap(
+            scored.match if scored else None,
+            jd_evidence=jd_evidence,
+            cv_skills=cv.get("skills") or [],
+            cv_sections=cv.get("sections") or {},
+            family_id=job.family_id,
+            market=snapshot.market,
+            tax=tax,
+            names=names,
+        )
+        timings["gap"] = _ms(t)
+        matched, missing = skill_rows(scored.match if scored else None, names)
         warns = warnings_for(jd, scored, bool(cv.get("profile_confirmed_at")))
         if job_meta_row is not None:
             warns.insert(0, _warn("job_closed"))
@@ -227,8 +249,8 @@ def _single(request: Request, cv_id: uuid.UUID, src: dict, user: User, settings:
             if scored
             else {},
             "explanation": scored.explanation if scored else "Không đủ thông tin để chấm.",
-            "skills_matched": g["strong"] + g["weak"],
-            "skills_missing": g["missing"],
+            "skills_matched": matched,
+            "skills_missing": missing,
             "gap": g,
         }
         latency_ms = int((time.perf_counter() - t0) * 1000)

@@ -1,0 +1,57 @@
+# Nhóm nghề của tin tuyển dụng → core.jobs.job_family_id (ref.job_families). S5-D02, US-21:
+# "% tin trong nhóm nghề yêu cầu kỹ năng" (mart.skill_weekly theo job_family_id).
+# Regex so trên tiêu đề đã bỏ dấu, chữ thường (fold). Xét theo THỨ TỰ: nhóm cụ thể trước
+# (QA, DevOps, Fullstack, Data & AI, Mobile) rồi Frontend, Backend.
+# Tiêu đề chung chung ("Developer", "Lập trình viên", "Software Engineer") → xét kỹ năng bắt buộc
+# (skill_votes). Không khớp gì → 8 "Product / BA / Khác".
+# Đổi file này thì chạy `uv run python scripts/rederive_jobs.py --field job_family --apply`.
+
+ids: {backend: 1, frontend: 2, fullstack: 3, mobile: 4, data_ai: 5, devops: 6, qa: 7, other: 8}
+
+title:
+  qa:
+    - '\b(tester|testers|testing|test engineer|test lead|testlead|test automation|automation test(er)?)\b'
+    - '\b(qa|qc)\b(?! ?/ ?qc san xuat)'
+    - '\bkiem (thu|tra) phan mem\b'
+    - '\bkiem thu\b'
+    - '\bquality (assurance|control)\b'
+  devops:
+    - '\b(devops|devsecops|sre|site reliability|mlops)\b'
+    - '\bcloud\b'
+    - '\bplatform engineer\b'
+    - '\b(system|systems|network|infrastructure|infra) (engineer|admin|administrator|operations)\b'
+    - '\b(quan tri|ky su|ki su|chuyen vien|nhan vien) (he thong|ha tang|mang)\b'
+    - '\bha tang\b'
+    - '\b(it )?infrastructure\b'
+    - '\bkubernetes\b'
+  fullstack:
+    - '\bfull ?-?stack\b'
+  data_ai:
+    - '\bdata (engineer|analyst|scientist|analytics|architect|warehouse|platform)\b'
+    - '\b(big data|phan tich du lieu|(ky|ki) su du lieu|chuyen vien du lieu|khoa hoc du lieu|kho du lieu)\b'
+    - '\b(machine learning|deep learning|computer vision|nlp|llm)\b'
+    - '\b(ai|ml) (engineer|developer|researcher|specialist)\b'
+    - '\b(bi|power bi|business intelligence) (developer|engineer|analyst)\b'
+    - '\bhead of data\b'
+  mobile:
+    - '\b(mobile|ios|android|flutter|react native|kotlin|swift)\b'
+  frontend:
+    - '\bfront ?-?end\b'
+    - '\b(reactjs|react|vuejs|vue|angular|nextjs)\b'
+    - '\bweb (developer|engineer)\b'
+  backend:
+    - '\bback ?-?end\b'
+    - '(?<!\w)\.net\b|\b(java|j2ee|dotnet|c#|golang|php|laravel|node\.?js|nodejs|python|ruby|rails|django|spring)\b'
+
+# Tiêu đề chung chung về lập trình: xét kỹ năng bắt buộc của tin
+generic_dev:
+  - '\b(developer|lap trinh vien|lap trinh|(ky|ki) su phan mem|phat trien phan mem|software (engineer|developer)|programmer|tech(nical)? lead)\b'
+
+# Kỹ năng (slug ref.skills) bỏ phiếu cho nhóm khi tiêu đề chung chung. Nhiều phiếu nhất thắng;
+# hòa giữa frontend và backend → fullstack.
+skill_votes:
+  frontend: [react, vuejs, angular, nextjs, javascript, typescript, html, css, tailwind]
+  backend: [java, spring_boot, csharp, dotnet, golang, php, laravel, nodejs, python, django, ruby, postgresql, mysql]
+  mobile: [android, ios, flutter, react_native, kotlin, swift]
+  data_ai: [spark, airflow, machine_learning, pytorch, tensorflow, power_bi, data_warehouse]
+  devops: [docker, kubernetes, terraform, ansible, aws, azure, gcp, jenkins]
