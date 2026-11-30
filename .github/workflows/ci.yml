@@ -130,10 +130,10 @@ jobs:
           done
       - name: rls_test.sql
         # File tự dừng với lỗi khi có test FAIL. Đếm thêm số PASS để phát hiện test bị xóa nhầm
-        # (DoD S2-T02: tối thiểu 26 test).
+        # (DoD S2-T02: tối thiểu 26 test, S5-D01 thêm 13 test, S5-T01 thêm 14 test).
         run: |
           set -o pipefail
           psql -v ON_ERROR_STOP=1 -f db/tests/rls_test.sql | tee rls.log
           passed=$(grep -c '| PASS$' rls.log || true)
           echo "PASS: $passed"
-          test "$passed" -ge 26
+          test "$passed" -ge 53
