@@ -1,7 +1,7 @@
 """M · khớp kỹ năng và X · kinh nghiệm (S4-D03, US-16); gộp K, M, E, X thành H.
 
     m = m_score(jd_skills, cv_evidence, taxonomy, cfg)   # MatchDetail | None
-    x = x_score(cv_years, jd_years)                      # float | None
+    x = x_score(cv_years, jd_years, seniority, cfg)      # float | None
     h = combine({"K": k, "M": m.score, "E": e, "X": x}, cfg)
 
 M = Σ r_s · f_s · b_s / Σ r_s trên các kỹ năng bắt buộc / ưu tiên của JD:
@@ -9,8 +9,9 @@ M = Σ r_s · f_s · b_s / Σ r_s trên các kỹ năng bắt buộc / ưu tiên
   f_s  độ khớp theo cây kỹ năng (đúng / con = 1, chỉ có cha = 0,5, anh em cùng cha cấp 2 = 0,3)
   b_s  bằng chứng trong CV (strong 1, listed 0,7, user_added 0,7), 0 nếu CV không có
 M = None khi JD không có kỹ năng bắt buộc / ưu tiên nào.
-X = min(1, năm kinh nghiệm CV / năm JD yêu cầu); None khi JD không ghi số năm hoặc ghi 0, hoặc
-CV không tính được số năm.
+X = min(1, năm kinh nghiệm CV / năm yêu cầu); năm yêu cầu = max(số năm JD ghi, mức sàn theo cấp
+bậc của tin trong cấu hình: lead 6, manager 8). None khi không có cả hai, hoặc CV không tính được
+số năm.
 H = 100 × Σ wᵢ·điểmᵢ / Σ wᵢ chỉ trên thành phần xác định: trọng số còn lại chia lại cho đủ 1.
 """
 
@@ -35,6 +36,7 @@ class RankerConfig:
     req_weight: dict[str, float]
     evidence: dict[str, float]
     tree: dict[str, float]
+    seniority_min_years: dict[str, float] = field(default_factory=dict)
 
 
 @lru_cache(maxsize=4)
@@ -47,6 +49,10 @@ def load_ranker_config(path: str | Path = RANKER_CONFIG) -> RankerConfig:
         req_weight={k: float(v) for k, v in skill["req_weight"].items()},
         evidence={k: float(v) for k, v in skill["evidence"].items()},
         tree={k: float(v) for k, v in skill["tree"].items()},
+        seniority_min_years={
+            k: float(v)
+            for k, v in (data.get("experience") or {}).get("seniority_min_years", {}).items()
+        },
     )
 
 
@@ -149,12 +155,27 @@ def m_score(
 
 
 # ---- X ---------------------------------------------------------------------------
-def x_score(cv_years: float | None, jd_years: float | None) -> float | None:
-    if jd_years is None or jd_years <= 0:
+def required_years(
+    jd_years: float | None, seniority: str | None = None, cfg: RankerConfig | None = None
+) -> float | None:
+    """Số năm X so với: số năm JD ghi, nâng lên mức sàn của cấp bậc tin (lead, manager)."""
+    floor = cfg.seniority_min_years.get(seniority or "", 0.0) if cfg is not None else 0.0
+    need = max(jd_years or 0.0, floor)
+    return need if need > 0 else None
+
+
+def x_score(
+    cv_years: float | None,
+    jd_years: float | None,
+    seniority: str | None = None,
+    cfg: RankerConfig | None = None,
+) -> float | None:
+    need = required_years(jd_years, seniority, cfg)
+    if need is None:
         return None  # JD không yêu cầu: bỏ X, không tự cho 1
     if cv_years is None:
         return None  # CV không tính được số năm: không đoán
-    return min(1.0, max(0.0, cv_years) / jd_years)
+    return min(1.0, max(0.0, cv_years) / need)
 
 
 # ---- H ---------------------------------------------------------------------------

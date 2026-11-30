@@ -17,7 +17,15 @@ from datetime import date
 
 import numpy as np
 
-from ranking.components import Combined, MatchDetail, RankerConfig, combine, m_score, x_score
+from ranking.components import (
+    Combined,
+    MatchDetail,
+    RankerConfig,
+    combine,
+    m_score,
+    required_years,
+    x_score,
+)
 from ranking.engine import JobMeta, Snapshot
 
 WORK_MODES = ("onsite", "hybrid", "remote")
@@ -84,7 +92,13 @@ def _fmt_years(v: float) -> str:
     return f"{v:g}".replace(".", ",")
 
 
-def explain(job: JobMeta, combined: Combined, match: MatchDetail | None, cv_years) -> str:
+def explain(
+    job: JobMeta,
+    combined: Combined,
+    match: MatchDetail | None,
+    cv_years,
+    cfg: RankerConfig | None = None,
+) -> str:
     parts = []
     if match is not None:
         req = [r for r in match.rows if r.level == "required"]
@@ -96,13 +110,13 @@ def explain(job: JobMeta, combined: Combined, match: MatchDetail | None, cv_year
     else:
         parts.append("Tin không ghi kỹ năng bắt buộc/ưu tiên")
     x = combined.components.get("X")
-    if x is not None:
+    need = required_years(job.years_exp_min, job.seniority, cfg)
+    if x is not None and need is not None:
+        lvl = f" cấp {job.seniority}" if need > (job.years_exp_min or 0) else ""
         if x >= 1:
-            parts.append(f"đủ kinh nghiệm (yêu cầu {_fmt_years(job.years_exp_min)} năm)")
+            parts.append(f"đủ kinh nghiệm (yêu cầu {_fmt_years(need)} năm{lvl})")
         else:
-            parts.append(
-                f"kinh nghiệm {_fmt_years(cv_years)}/{_fmt_years(job.years_exp_min)} năm yêu cầu"
-            )
+            parts.append(f"kinh nghiệm {_fmt_years(cv_years)}/{_fmt_years(need)} năm yêu cầu{lvl}")
     elif job.years_exp_min is None:
         parts.append("tin không ghi số năm kinh nghiệm")
     e = combined.components.get("E")
@@ -154,6 +168,34 @@ def _signals(snapshot: Snapshot, cv: CvInput, cache: SignalsCache | None):
     return kw, sem
 
 
+def score_job(
+    job: JobMeta,
+    cv: CvInput,
+    k: float | None,
+    e: float | None,
+    tax,
+    cfg: RankerConfig,
+) -> ScoredJob | None:
+    """Chấm MỘT tin khi đã có K, E (phân vị toàn kho). Top N (rank) và chấm lẻ
+    (/match/single-jd, S5-D01) cùng gọi hàm này, nên cùng tin + cùng CV ra cùng điểm."""
+    match = m_score([(s, lvl) for s, _, lvl in job.skills], cv.skills, tax, cfg)
+    comps = {
+        "K": k,
+        "M": match.score if match is not None else None,
+        "E": e,
+        "X": x_score(cv.years_exp, job.years_exp_min, job.seniority, cfg),
+    }
+    combined = combine(comps, cfg)
+    if combined.h is None:
+        return None
+    return ScoredJob(job, combined, match, explain(job, combined, match, cv.years_exp, cfg))
+
+
+def signals(snapshot: Snapshot, cv: CvInput, cache: SignalsCache | None = None):
+    """(K, E) của CV trên toàn kho, dùng chung cache với Top N."""
+    return _signals(snapshot, cv, cache)
+
+
 def rank(
     snapshot: Snapshot,
     cv: CvInput,
@@ -184,17 +226,11 @@ def rank(
     scored: list[ScoredJob] = []
     for job_id in candidates:
         job = snapshot.jobs[job_id]
-        match = m_score([(s, lvl) for s, _, lvl in job.skills], cv.skills, tax, cfg)
-        comps = {
-            "K": kw.k_of(job_id) if kw is not None else None,
-            "M": match.score if match is not None else None,
-            "E": sem.e_of(job_id) if sem is not None else None,
-            "X": x_score(cv.years_exp, job.years_exp_min),
-        }
-        combined = combine(comps, cfg)
-        if combined.h is None:
-            continue
-        scored.append(ScoredJob(job, combined, match, explain(job, combined, match, cv.years_exp)))
+        k = kw.k_of(job_id) if kw is not None else None
+        e = sem.e_of(job_id) if sem is not None else None
+        hit = score_job(job, cv, k, e, tax, cfg)
+        if hit is not None:
+            scored.append(hit)
     scored.sort(key=lambda s: (-s.score, -(s.combined.components.get("E") or 0.0), s.job.id))
     return RankOutput(scored[:keep], len(allowed), len(candidates), snapshot.corpus_size, notes)
 

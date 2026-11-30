@@ -32,7 +32,7 @@ Top N với DB ngay lúc trả.
   "request_id": 123,
   "cv_id": "2f0c…",
   "top_n": 10,
-  "engine_version": "ranker-v1",
+  "engine_version": "ranker-v1.1",
   "corpus_size": 1435,
   "candidates": 151,
   "latency_ms": 420,
@@ -48,7 +48,7 @@ Top N với DB ngay lúc trả.
       "work_mode": "onsite",
       "valid_through": "2026-12-11",
       "apply_url": "https://…",
-      "score": 82.4,
+      "score": 84.9,
       "components": { "K": 0.94, "M": 0.75, "E": 0.89, "X": null },
       "weights_used": { "K": 0.2778, "M": 0.3889, "E": 0.3333 },
       "skills_matched": [
@@ -106,4 +106,6 @@ khoảng 85 ms; thiếu thì API tự dùng lại hai RPC cũ.
 Header `Server-Timing` của response ghi thời gian từng bước (`cv_read`, `cv_embed`, `rank`,
 `still_open`, `save`, `total`, đơn vị ms): xem trong DevTools → Network → Timing, hoặc đọc
 `response.headers.get("server-timing")` để hiện thời gian phản hồi (S4-H04).
-`/health` có thêm `matcher.ready`, `matcher.corpus_size`.
+`/health` có thêm `matcher.ready`, `matcher.corpus_size` và `matcher.last_error`: lần nạp kho tin
+gần nhất lỗi vì sao (đã che mật khẩu), ví dụ sai mật khẩu `matcher_ro`; `null` khi nạp được.
+Header `Server-Timing` đã mở qua CORS (`Access-Control-Expose-Headers`), web đọc được trực tiếp.

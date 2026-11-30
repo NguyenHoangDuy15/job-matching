@@ -95,6 +95,14 @@ class KeywordIndex:
             # Tin không có token nào vẫn giữ chỗ (điểm 0) để vị trí khớp với ids.
             self._bm25.index([t or [""] for t in corpus], show_progress=False)
         self._vocab = set(getattr(self._bm25, "vocab_dict", {}) or {}) - {""}
+        # Thống kê kho để chấm một văn bản NGOÀI kho bằng đúng công thức bm25s (S5-D01).
+        docs = [t or [""] for t in corpus]
+        self._n = len(docs)
+        self._avgdl = (sum(len(t) for t in docs) / len(docs)) if docs else 1.0
+        self._df: dict[str, int] = {}
+        for toks in docs:
+            for t in set(toks):
+                self._df[t] = self._df.get(t, 0) + 1
         self.built_at = time.time()
 
     @classmethod
@@ -111,6 +119,27 @@ class KeywordIndex:
         if not known:  # bm25s lỗi với truy vấn rỗng
             return np.zeros(len(self.ids), dtype=np.float32)
         return np.asarray(self._bm25.get_scores(known), dtype=np.float32)
+
+    def external_raw(self, query: list[str], doc_tokens: list[str]) -> float:
+        """Điểm BM25 thô của một văn bản NGOÀI kho cho `query`, dùng IDF và độ dài trung bình của
+        kho (cùng biến thể bm25s). Đưa token của một tin trong kho vào đây ra đúng điểm của tin
+        đó trong `raw_scores` (test). Từ truy vấn không có trong kho bị bỏ như `raw_scores`."""
+        from bm25s.scoring import _select_idf_scorer, _select_tfc_scorer
+
+        known = [t for t in query if t in self._vocab]
+        if not known or not doc_tokens:
+            return 0.0
+        idf_fn, tfc_fn = _select_idf_scorer(self.cfg.method), _select_tfc_scorer(self.cfg.method)
+        tf: dict[str, int] = {}
+        for t in doc_tokens:
+            tf[t] = tf.get(t, 0) + 1
+        total = 0.0
+        for t in known:  # từ lặp trong truy vấn = trọng số, cộng nhiều lần như bm25s
+            f = tf.get(t, 0)
+            if f:
+                tfc = tfc_fn(f, len(doc_tokens), self._avgdl, self.cfg.k1, self.cfg.b, None)
+                total += idf_fn(self._df[t], self._n) * tfc
+        return float(total)
 
     def score(self, query: list[str]) -> KeywordResult | None:
         """K của mọi tin cho một truy vấn. None nếu truy vấn rỗng (K không xác định → S4-D03

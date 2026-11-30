@@ -1380,6 +1380,98 @@ do $$ begin
   insert into results values ('S5 v_admin_hr_requests: anon không có quyền', 'đọc được', 'bị chặn');
 exception when insufficient_privilege then
   insert into results values ('S5 v_admin_hr_requests: anon không có quyền', 'bị chặn', 'bị chặn');
+-- Test nhóm 8 (S5-D01, migration 0022): chấm một JD — tin có sẵn hoặc JD dán (user_paste riêng tư)
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+select set_config('test.single_crawled', (api.save_single_match(
+  current_setting('test.cv_a')::uuid, 1, null, '{"K": 0.25, "M": 0.35, "E": 0.3, "X": 0.1}',
+  'ranker-v1.1', 2, 900,
+  '{"score": 79.7, "k": 0.82, "m": 0.71, "e": 0.88, "x": null, "gap": {"missing": []},
+    "explanation": "Khớp 4/5 kỹ năng bắt buộc"}') ->> 'request_id'), false);
+insert into results select 'save_single_match (tin crawl) ghi seeker_single + 1 kết quả',
+  r.kind || '|' || r.top_n || '|' || r.job_id || '|' || res.score_h || '|' || (res.x is null)::text,
+  'seeker_single|1|1|79.70|true'
+  from app.match_requests r join app.match_results res on res.request_id = r.id
+ where r.id = current_setting('test.single_crawled')::bigint;
+select set_config('test.single_paste', (api.save_single_match(
+  current_setting('test.cv_a')::uuid, null,
+  jsonb_build_object('title', 'Backend Developer (dán)', 'text', repeat('Yêu cầu Java Spring Boot. ', 20),
+    'sha256', repeat('ab', 32), 'requirements', 'Java, Spring Boot', 'seniority', 'senior',
+    'work_mode', 'hybrid', 'years_exp_min', 3),
+  '{"K": 0.25}', 'ranker-v1.1', 2, 1200, '{"score": 64.1, "k": 0.5, "m": null, "e": 0.7, "x": 1}')
+  ->> 'request_id'), false);
+insert into results select 'save_single_match (JD dán) tạo tin user_paste của chính mình',
+  j.origin || '|' || (j.owner_user_id = auth.uid())::text || '|' || j.seniority || '|' || j.work_mode
+    || '|' || j.years_exp_min,
+  'user_paste|true|senior|hybrid|3.0'
+  from app.match_requests r join core.jobs j on j.id = r.job_id
+ where r.id = current_setting('test.single_paste')::bigint;
+-- Dán lại đúng nội dung (cùng sha256) → dùng lại tin cũ, không tạo tin mới
+select api.save_single_match(current_setting('test.cv_a')::uuid, null,
+  jsonb_build_object('title', 'Backend Developer (dán)', 'text', repeat('Yêu cầu Java Spring Boot. ', 20),
+    'sha256', repeat('ab', 32)), '{}', 'ranker-v1.1', 2, 1, '{"score": 60}');
+insert into results select 'save_single_match: dán lại cùng nội dung dùng lại tin', count(*)::text, '1'
+  from core.jobs where origin = 'user_paste' and content_hash = decode(repeat('ab', 32), 'hex');
+insert into results select 'get_single_match đọc lại lượt của mình (kèm văn bản JD dán)',
+  (v ->> 'score') || '|' || (v -> 'job' ->> 'origin') || '|' || (v -> 'job' ->> 'jd_text' is not null)::text
+    || '|' || coalesce(v -> 'job' ->> 'apply_url', 'null'),
+  '64.10|user_paste|true|null'
+  from (select api.get_single_match(current_setting('test.single_paste')::bigint) v) t;
+insert into results select 'JD dán không có trong api.v_open_jobs', count(*)::text, '0'
+  from api.v_open_jobs where title = 'Backend Developer (dán)';
+do $$
+declare
+  v_state text;
+  v_case  record;
+begin
+  for v_case in
+    select * from (values
+      ('save_single_match: thiếu cả tin lẫn JD', null::bigint, null::jsonb, '22023'),
+      ('save_single_match: gửi cả tin lẫn JD', 1::bigint,
+       '{"title": "x", "text": "x", "sha256": "00"}'::jsonb, '22023'),
+      ('save_single_match: tin HR không chấm được', 3::bigint, null::jsonb, 'P0002'),
+      ('save_single_match: sha256 sai định dạng', null::bigint,
+       '{"title": "x", "text": "abc", "sha256": "zz"}'::jsonb, '22023')
+    ) t(name, job, jd, expected)
+  loop
+    begin
+      perform api.save_single_match(current_setting('test.cv_a')::uuid, v_case.job, v_case.jd, '{}',
+                                    'ranker-v1.1', 2, 1, '{"score": 50}');
+      insert into results values (v_case.name, 'saved', v_case.expected);
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate;
+      insert into results values (v_case.name, v_state, v_case.expected);
+    end;
+  end loop;
+end $$;
+reset role;
+-- Người khác: không thấy tin dán, không đọc được lượt chấm, không ghi bằng CV của A
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000f","user_role":"seeker","account_status":"active"}';
+insert into results select 'seekerB không thấy JD dán của A', count(*)::text, '0'
+  from core.jobs where origin = 'user_paste' and title = 'Backend Developer (dán)';
+insert into results select 'seekerB không đọc được lượt chấm của A',
+  coalesce(api.get_single_match(current_setting('test.single_paste')::bigint)::text, 'null'), 'null';
+do $$
+declare v_state text;
+begin
+  perform api.save_single_match(current_setting('test.cv_a')::uuid, 1, null, '{}', 'ranker-v1.1',
+                                2, 1, '{"score": 50}');
+  insert into results values ('seekerB không chấm bằng CV của A', 'saved', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('seekerB không chấm bằng CV của A', v_state, 'P0002');
+end $$;
+reset role;
+set role anon; set request.jwt.claims = '{}';
+do $$
+declare v_state text;
+begin
+  perform api.get_single_match(1);
+  insert into results values ('get_single_match: anon không gọi được', 'gọi được', '42501');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('get_single_match: anon không gọi được', v_state, '42501');
 end $$;
 reset role;
 

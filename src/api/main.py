@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 
 from api.cv import router as cv_router
 from api.match import router as match_router
+from api.match_single import router as match_single_router
 from api.metrics import MetricsMiddleware, MetricsRecorder
 from api.settings import get_settings
 from api.worker import ParsePool
@@ -72,10 +73,12 @@ app.add_middleware(
     allow_origins=get_settings().origins,
     allow_methods=["POST", "GET", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
+    expose_headers=["Server-Timing"],  # web đọc thời gian từng bước (S4-H04, góp ý Demo 1)
 )
 app.add_middleware(MetricsMiddleware)  # thêm sau cùng = bọc ngoài cùng, đo cả thời gian CORS
 app.include_router(cv_router)
 app.include_router(match_router)
+app.include_router(match_single_router)
 
 
 @app.exception_handler(HTTPException)
@@ -97,5 +100,6 @@ def health(request: Request) -> dict:
             "ready": snapshot is not None,
             "corpus_size": snapshot.corpus_size if snapshot else None,
             "load_seconds": round(snapshot.load_seconds, 1) if snapshot else None,
+            "last_error": getattr(engine, "last_error", None),
         },
     }

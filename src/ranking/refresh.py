@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
+import logging
+import re
 import threading
 import time
 from collections.abc import Callable
 from typing import Generic, TypeVar
 
 T = TypeVar("T")
+log = logging.getLogger("ranking.refresh")
+_SECRET = re.compile(r"(://[^:/@\s]+:)[^@\s]+@|(password=)\S+", re.IGNORECASE)
+
+
+def safe_error(exc: BaseException) -> str:
+    """Tên lỗi + thông báo, đã che mật khẩu trong chuỗi kết nối (không lộ qua log hay /health)."""
+    msg = _SECRET.sub(lambda m: (m.group(1) or m.group(2)) + "***" + ("@" if m.group(1) else ""),
+                      str(exc))  # fmt: skip
+    return f"{type(exc).__name__}: {msg}"[:300]
 
 
 class RefreshingIndex(Generic[T]):
@@ -27,6 +38,7 @@ class RefreshingIndex(Generic[T]):
         self._index: T | None = None
         self._at = 0.0
         self._building = False
+        self.last_error: str | None = None  # lần dựng gần nhất lỗi (đã che mật khẩu), cho /health
 
     def get(self) -> T:
         if self._index is None:
@@ -60,7 +72,10 @@ class RefreshingIndex(Generic[T]):
                 index = self._build()
                 with self._lock:
                     self._index, self._at = index, self._clock()
-            except Exception:
+                    self.last_error = None
+            except Exception as exc:  # giữ bản cũ; ghi lỗi để biết vì sao (S4-D09)
+                self.last_error = safe_error(exc)
+                log.error("dựng lại index lỗi: %s", self.last_error)
                 with self._lock:
                     self._at = self._clock()
             finally:

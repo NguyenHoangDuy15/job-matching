@@ -22,7 +22,7 @@ _OPEN = (
 )
 _META_SQL = f"""
 select j.id, j.public_id::text, j.title, c.name, j.work_mode::text, j.valid_through, j.apply_url,
-       j.years_exp_min::float8,
+       j.years_exp_min::float8, j.seniority::text,
        coalesce(array_agg(l.province_code order by l.province_code)
                 filter (where l.province_code is not null), '{{}}') as provinces,
        coalesce(array_agg(p.name order by l.province_code)
@@ -42,6 +42,12 @@ select js.job_id, s.slug, s.name, js.level::text
  where {_OPEN} and js.level in ('required', 'preferred')
  order by js.job_id, js.level, s.slug
 """
+_JOB_TEXT_SQL = """
+select j.id, j.title, c.name, j.status::text, j.valid_through, j.apply_url, j.public_id::text,
+       j.description, j.requirements, j.preferred, j.jd_text
+  from core.jobs j left join core.companies c on c.id = j.company_id
+ where j.public_id = %(pid)s::uuid and j.origin = 'crawled'
+"""
 _STILL_OPEN_SQL = f"select j.id from core.jobs j where j.id = any(%(ids)s) and {_OPEN}"
 
 
@@ -58,6 +64,7 @@ class JobMeta:
     provinces: tuple[int, ...] = ()
     province_names: tuple[str, ...] = ()
     skills: tuple[tuple[str, str, str], ...] = ()  # (slug, tên, required | preferred)
+    seniority: str | None = None  # core.seniority: lead, manager… (X dùng mức sàn số năm)
 
 
 @dataclass(frozen=True)
@@ -97,8 +104,9 @@ def load_snapshot(conn) -> Snapshot:
             valid_through=r[5],
             apply_url=r[6],
             years_exp_min=r[7],
-            provinces=tuple(r[8]),
-            province_names=tuple(r[9]),
+            seniority=r[8],
+            provinces=tuple(r[9]),
+            province_names=tuple(r[10]),
             skills=tuple(skills.get(r[0], ())),
         )
         for r in meta_rows
@@ -134,6 +142,14 @@ class MatcherDB:
         """Mở sẵn kết nối lúc khởi động: lượt Top N đầu không phải chờ mở kết nối (~0,5 s)."""
         with contextlib.suppress(Exception):  # lỗi mạng lúc khởi động: lượt đầu thử lại
             self.still_open([0])
+
+    def job_text(self, public_id: str) -> dict | None:
+        """Tin crawl theo public_id, kể cả đã đóng / hết hạn (S5-D01: link cũ vẫn chấm được)."""
+        cols = ("id", "title", "company", "status", "valid_through", "apply_url", "public_id",
+                "description", "requirements", "preferred", "jd_text")  # fmt: skip
+        with self.connect() as conn:
+            row = conn.execute(_JOB_TEXT_SQL, {"pid": public_id}).fetchone()
+        return dict(zip(cols, row, strict=True)) if row else None
 
     def still_open(self, ids: list[int]) -> set[int]:
         """Trong `ids`, các tin vẫn còn mở và còn hạn NGAY LÚC NÀY (snapshot có thể cũ ≤ 1 giờ)."""
