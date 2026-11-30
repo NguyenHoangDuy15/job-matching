@@ -22,7 +22,7 @@ _OPEN = (
 )
 _META_SQL = f"""
 select j.id, j.public_id::text, j.title, c.name, j.work_mode::text, j.valid_through, j.apply_url,
-       j.years_exp_min::float8,
+       j.years_exp_min::float8, j.seniority::text,
        coalesce(array_agg(l.province_code order by l.province_code)
                 filter (where l.province_code is not null), '{{}}') as provinces,
        coalesce(array_agg(p.name order by l.province_code)
@@ -58,6 +58,7 @@ class JobMeta:
     provinces: tuple[int, ...] = ()
     province_names: tuple[str, ...] = ()
     skills: tuple[tuple[str, str, str], ...] = ()  # (slug, tên, required | preferred)
+    seniority: str | None = None  # core.seniority: lead, manager… (X dùng mức sàn số năm)
 
 
 @dataclass(frozen=True)
@@ -97,8 +98,9 @@ def load_snapshot(conn) -> Snapshot:
             valid_through=r[5],
             apply_url=r[6],
             years_exp_min=r[7],
-            provinces=tuple(r[8]),
-            province_names=tuple(r[9]),
+            seniority=r[8],
+            provinces=tuple(r[9]),
+            province_names=tuple(r[10]),
             skills=tuple(skills.get(r[0], ())),
         )
         for r in meta_rows

@@ -173,7 +173,7 @@ def test_returns_top_n_with_schema(make_client):
     r = _post(client)
     assert r.status_code == 200, r.text
     body = MatchResponse.model_validate(r.json())  # AC: đúng schema
-    assert body.request_id == 77 and body.corpus_size == 3 and body.engine_version == "ranker-v1"
+    assert body.request_id == 77 and body.corpus_size == 3 and body.engine_version == "ranker-v1.1"
     assert len(body.results) == 3  # kho chỉ có 3 tin: ít hơn N
     assert [x.rank for x in body.results] == [1, 2, 3]
     assert body.results[0].job_id == 1 and body.results[0].title == "Data Engineer"

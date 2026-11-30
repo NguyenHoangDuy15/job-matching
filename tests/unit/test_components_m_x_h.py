@@ -169,6 +169,23 @@ def test_x_score(cv, jd, expected):
     assert got == (pytest.approx(expected) if expected is not None else None)
 
 
+@pytest.mark.parametrize(
+    ("cv", "jd", "seniority", "expected"),
+    [
+        (4, 3, "lead", 4 / 6),  # S4-D06: tin Lead ghi 3 năm, sàn cấp lead 6 năm
+        (4, 4, "manager", 4 / 8),  # CTO / Manager: sàn 8 năm
+        (4, 7, "lead", 4 / 7),  # tin ghi cao hơn sàn: giữ số năm tin ghi
+        (4, None, "lead", 4 / 6),  # tin Lead không ghi số năm: vẫn có X theo sàn
+        (4, 3, "senior", 1.0),  # cấp khác: không đổi
+        (4, None, "unknown", None),
+        (4, 3, None, 1.0),
+    ],
+)
+def test_x_score_seniority_floor(cfg, cv, jd, seniority, expected):
+    got = x_score(cv, jd, seniority, cfg)
+    assert got == (pytest.approx(expected) if expected is not None else None)
+
+
 def test_redistribute_when_x_missing(cfg):
     """JD không ghi số năm: X bỏ, 0,90 trọng số còn lại chia lại thành tổng 1."""
     h = combine({"K": 0.9, "M": 0.61, "E": 0.57, "X": None}, cfg)

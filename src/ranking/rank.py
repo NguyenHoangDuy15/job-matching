@@ -17,7 +17,15 @@ from datetime import date
 
 import numpy as np
 
-from ranking.components import Combined, MatchDetail, RankerConfig, combine, m_score, x_score
+from ranking.components import (
+    Combined,
+    MatchDetail,
+    RankerConfig,
+    combine,
+    m_score,
+    required_years,
+    x_score,
+)
 from ranking.engine import JobMeta, Snapshot
 
 WORK_MODES = ("onsite", "hybrid", "remote")
@@ -84,7 +92,13 @@ def _fmt_years(v: float) -> str:
     return f"{v:g}".replace(".", ",")
 
 
-def explain(job: JobMeta, combined: Combined, match: MatchDetail | None, cv_years) -> str:
+def explain(
+    job: JobMeta,
+    combined: Combined,
+    match: MatchDetail | None,
+    cv_years,
+    cfg: RankerConfig | None = None,
+) -> str:
     parts = []
     if match is not None:
         req = [r for r in match.rows if r.level == "required"]
@@ -96,13 +110,13 @@ def explain(job: JobMeta, combined: Combined, match: MatchDetail | None, cv_year
     else:
         parts.append("Tin không ghi kỹ năng bắt buộc/ưu tiên")
     x = combined.components.get("X")
-    if x is not None:
+    need = required_years(job.years_exp_min, job.seniority, cfg)
+    if x is not None and need is not None:
+        lvl = f" cấp {job.seniority}" if need > (job.years_exp_min or 0) else ""
         if x >= 1:
-            parts.append(f"đủ kinh nghiệm (yêu cầu {_fmt_years(job.years_exp_min)} năm)")
+            parts.append(f"đủ kinh nghiệm (yêu cầu {_fmt_years(need)} năm{lvl})")
         else:
-            parts.append(
-                f"kinh nghiệm {_fmt_years(cv_years)}/{_fmt_years(job.years_exp_min)} năm yêu cầu"
-            )
+            parts.append(f"kinh nghiệm {_fmt_years(cv_years)}/{_fmt_years(need)} năm yêu cầu{lvl}")
     elif job.years_exp_min is None:
         parts.append("tin không ghi số năm kinh nghiệm")
     e = combined.components.get("E")
@@ -189,12 +203,14 @@ def rank(
             "K": kw.k_of(job_id) if kw is not None else None,
             "M": match.score if match is not None else None,
             "E": sem.e_of(job_id) if sem is not None else None,
-            "X": x_score(cv.years_exp, job.years_exp_min),
+            "X": x_score(cv.years_exp, job.years_exp_min, job.seniority, cfg),
         }
         combined = combine(comps, cfg)
         if combined.h is None:
             continue
-        scored.append(ScoredJob(job, combined, match, explain(job, combined, match, cv.years_exp)))
+        scored.append(
+            ScoredJob(job, combined, match, explain(job, combined, match, cv.years_exp, cfg))
+        )
     scored.sort(key=lambda s: (-s.score, -(s.combined.components.get("E") or 0.0), s.job.id))
     return RankOutput(scored[:keep], len(allowed), len(candidates), snapshot.corpus_size, notes)
 

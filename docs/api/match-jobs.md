@@ -32,7 +32,7 @@ Top N với DB ngay lúc trả.
   "request_id": 123,
   "cv_id": "2f0c…",
   "top_n": 10,
-  "engine_version": "ranker-v1",
+  "engine_version": "ranker-v1.1",
   "corpus_size": 1435,
   "candidates": 151,
   "latency_ms": 420,

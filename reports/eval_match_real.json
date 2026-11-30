@@ -1,0 +1,54 @@
+{
+  "so_cv": 5,
+  "p_at_5": 0.88,
+  "p_at_10": 0.88,
+  "ndcg_at_10": 0.85,
+  "top1_phu_hop": 1,
+  "per_cv": {
+    "cvr01": {
+      "da_cham": 10,
+      "p_at_5": 1.0,
+      "p_at_10": 1.0,
+      "phu_hop_at_10": 7,
+      "ndcg_at_10": 0.9,
+      "top1_phu_hop": false
+    },
+    "cvr05": {
+      "da_cham": 10,
+      "p_at_5": 1.0,
+      "p_at_10": 0.9,
+      "phu_hop_at_10": 5,
+      "ndcg_at_10": 0.85,
+      "top1_phu_hop": false
+    },
+    "cvr06": {
+      "da_cham": 10,
+      "p_at_5": 1.0,
+      "p_at_10": 0.8,
+      "phu_hop_at_10": 5,
+      "ndcg_at_10": 0.88,
+      "top1_phu_hop": false
+    },
+    "cvr08": {
+      "da_cham": 10,
+      "p_at_5": 0.4,
+      "p_at_10": 0.7,
+      "phu_hop_at_10": 4,
+      "ndcg_at_10": 0.69,
+      "top1_phu_hop": false
+    },
+    "cvr10": {
+      "da_cham": 10,
+      "p_at_5": 1.0,
+      "p_at_10": 1.0,
+      "phu_hop_at_10": 5,
+      "ndcg_at_10": 0.93,
+      "top1_phu_hop": true
+    }
+  },
+  "ly_do_sai": {
+    "sai hướng và cấp: manual lead": 3,
+    "sai nghề": 2,
+    "sai cấp bậc": 1
+  }
+}
