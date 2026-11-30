@@ -53,9 +53,8 @@ export function homeFor(role: Role): string {
 export function allowedRolesFor(pathname: string): Role[] | null {
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return ["admin"];
   if (pathname === "/hr" || pathname.startsWith("/hr/")) return ["hr"];
-  if (pathname.startsWith("/ho-so") || pathname.startsWith("/viec-phu-hop") || pathname.startsWith("/viec-da-luu")) {
-    return ["seeker"];
-  }
+  const seekerOnly = ["/ho-so", "/viec-phu-hop", "/viec-da-luu", "/cham-do-khop"];
+  if (seekerOnly.some((p) => pathname.startsWith(p))) return ["seeker"];
   return null;
 }
 
