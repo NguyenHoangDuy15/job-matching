@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PageShell, StatCard } from "@/components/home-cards";
+import { RefreshSessionButton } from "@/components/hr/hr-forms";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { requireAccess } from "@/lib/auth";
 
@@ -19,6 +20,7 @@ export default async function HrHomePage() {
             chức năng đăng JD và xếp hạng ứng viên sẽ mở.
           </AlertDescription>
         </Alert>
+        <RefreshSessionButton />
       </PageShell>
     );
   }

@@ -105,9 +105,14 @@ export default async function AdminHomePage() {
         <p className="text-sm text-muted-foreground">
           Số liệu hôm nay theo giờ Việt Nam, làm mới 15 phút/lần.
         </p>
-        <Link href="/admin/crawl-runs" className={buttonVariants({ variant: "outline", size: "sm" })}>
-          Lịch sử crawl
-        </Link>
+        <div className="flex gap-2">
+          <Link href="/admin/yeu-cau-hr" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Yêu cầu HR
+          </Link>
+          <Link href="/admin/crawl-runs" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Lịch sử crawl
+          </Link>
+        </div>
       </div>
 
       {error ? (
