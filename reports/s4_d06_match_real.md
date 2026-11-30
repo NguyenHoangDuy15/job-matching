@@ -19,9 +19,10 @@ Ngày 30/11/2026 · Duy · Issue S4-D06 (US-16 #408) · Script: `scripts/eval_ma
 
 ## 2. Rà sơ bộ trước khi chủ CV chấm (Duy, chưa phải đánh giá của chủ CV)
 
-- Đúng nghề: 48/50 tin trong 5 Top 10 cùng nghề với CV.
-- Ngoài nghề: cvr05 hạng 8 "Software Engineer Backend" (DevOps → Backend); cvr06 hạng 10 "Chief
-  Technology Officer & CIO" (Data Engineer khoảng 4,5 năm → C-level).
+- Đúng nghề: 47/50 tin trong 5 Top 10 cùng nghề với CV.
+- Ngoài nghề: cvr05 hạng 8 "Software Engineer Backend" (DevOps → Backend); cvr06 hạng 7 "Senior
+  Data Analyst" (cùng mảng dữ liệu, khác vai trò) và hạng 10 "Chief Technology Officer & CIO"
+  (Data Engineer khoảng 4,5 năm → C-level).
 - **Lệch cấp không bị trừ điểm:** nhiều tin Lead / Trưởng nhóm có X = 1,00 vì tin chỉ ghi số năm tối
   thiểu thấp (vd 3 năm). X chỉ so số năm, chưa dùng cột `seniority` của tin (lead, manager…). Ứng
   viên cần chủ CV xác nhận: nếu chủ CV chấm thấp các tin Lead thì đây là lỗi cần sửa ở X.
