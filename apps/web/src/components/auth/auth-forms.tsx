@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 
 const initial: FormState = {};
 
-function Field({ id, label, ...props }: { id: string; label: string } & React.ComponentProps<"input">) {
+export function Field({ id, label, ...props }: { id: string; label: string } & React.ComponentProps<"input">) {
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
@@ -25,7 +25,7 @@ function Field({ id, label, ...props }: { id: string; label: string } & React.Co
   );
 }
 
-function FormMessages({ state }: { state: FormState }) {
+export function FormMessages({ state }: { state: FormState }) {
   if (state.error) {
     return (
       <Alert variant="destructive" role="alert">

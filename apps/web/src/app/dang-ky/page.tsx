@@ -17,7 +17,10 @@ export default function SignUpPage() {
             Đăng nhập
           </Link>
           <br />
-          Bạn là nhà tuyển dụng? Đăng ký tài khoản HR sẽ mở ở Sprint 5 (cần admin duyệt).
+          Bạn là nhà tuyển dụng?{" "}
+          <Link href="/dang-ky-nha-tuyen-dung" className="underline underline-offset-4">
+            Đăng ký tài khoản nhà tuyển dụng
+          </Link>
         </>
       }
     >
