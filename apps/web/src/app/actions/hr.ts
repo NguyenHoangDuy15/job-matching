@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { hrRequestErrorMessage, validateHrFields, type HrFields } from "@/lib/hr/hr-request";
+import { sendHrReviewEmail } from "@/lib/email/hr-review";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import type { FormState } from "./auth";
@@ -130,5 +131,42 @@ export async function reviewHrRequestAction(_prev: FormState, formData: FormData
   if (error) return { error: hrRequestErrorMessage(error) };
 
   revalidatePath("/admin/yeu-cau-hr");
-  return { message: approve ? "Đã duyệt yêu cầu." : "Đã từ chối yêu cầu." };
+  const done = approve ? "Đã duyệt yêu cầu." : "Đã từ chối yêu cầu.";
+
+  // Gửi email kết quả. Lỗi gửi mail không rollback việc duyệt: chỉ log và báo admin.
+  const { data: row } = await supabase
+    .schema("api")
+    .from("v_admin_hr_requests")
+    .select("id, email, full_name, company_name, work_email, note")
+    .eq("id", requestId)
+    .maybeSingle<{
+      id: number;
+      email: string | null;
+      full_name: string | null;
+      company_name: string;
+      work_email: string | null;
+      note: string | null;
+    }>();
+  const to = row?.work_email ?? row?.email;
+  if (!row || !to) {
+    console.error(`[hr-review] Không tìm thấy email người nhận cho yêu cầu ${requestId}.`);
+    return { message: `${done} Không gửi được email (không tìm thấy địa chỉ người nhận).` };
+  }
+
+  const sent = await sendHrReviewEmail(to, {
+    approve,
+    companyName: row.company_name,
+    fullName: row.full_name,
+    note: row.note ?? note,
+    siteUrl: await siteOrigin(),
+  });
+  if (!sent.ok) {
+    console.error(`[hr-review] Gửi email yêu cầu ${requestId} thất bại: ${sent.error}`);
+    return {
+      message: sent.skipped
+        ? `${done} Chưa cấu hình Resend nên không gửi email.`
+        : `${done} Gửi email thất bại, hãy báo kết quả cho người dùng theo cách khác.`,
+    };
+  }
+  return { message: `${done} Đã gửi email tới ${to}.` };
 }
