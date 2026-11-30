@@ -130,12 +130,14 @@ class PreparedJd:
     tokens: list[str]
     chunks: list = field(default_factory=list)  # embedding.chunker.Chunk
     section_method: str = "fallback"
+    evidence: dict = field(default_factory=dict)  # slug → câu JD chứa kỹ năng (S5-D02)
+    family_id: int | None = None  # None: không rõ nhóm nghề → so với mọi nhóm nghề
 
     def as_meta(self) -> JobMeta:
         return JobMeta(id=PASTE_ID, public_id=None, title=self.title, company=None,
                        work_mode=self.work_mode, valid_through=None, apply_url=None,
                        years_exp_min=self.years_exp_min, skills=self.skills,
-                       seniority=self.seniority)  # fmt: skip
+                       seniority=self.seniority, family_id=self.family_id)  # fmt: skip
 
 
 def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
@@ -156,6 +158,10 @@ def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
         for r in sorted(rows, key=lambda r: (r.level != "required", r.skill_id))
         if r.level in ("required", "preferred")
     )
+    from ingestion.job_family import infer_job_family
+
+    fam, fam_method = infer_job_family(title, [s for s, _, lvl in skills if lvl == "required"])
+    evidence = {r.skill_id: r.evidence for r in rows if r.level in ("required", "preferred")}
     years = years_from_jd(text)
     seniority = from_title(title) or from_years(years)
     work_mode = mode_from_text(text) or "onsite"
@@ -173,7 +179,8 @@ def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
         title=title, text=text, sha256=hashlib.sha256(text.encode()).hexdigest(),
         sections=cols, skills=skills, years_exp_min=years, seniority=seniority,
         work_mode=work_mode, tokens=job_tokens(doc, analyzer), chunks=chunks,
-        section_method=secs.method,
+        section_method=secs.method, evidence=evidence,
+        family_id=None if fam_method == "other" else fam,
     )  # fmt: skip
 
 
@@ -254,15 +261,3 @@ def warnings_for(jd: PreparedJd | None, scored: ScoredJob | None, cv_confirmed: 
     if not cv_confirmed:
         out.append(_warn("cv_not_confirmed"))
     return out
-
-
-def gap(scored: ScoredJob | None, names: dict[str, str]) -> dict:
-    """Bảng kỹ năng 3 nhóm (S5-H03): còn thiếu / chưa thể hiện rõ (chỉ liệt kê) / có bằng chứng."""
-    from ranking.rank import skill_rows
-
-    if scored is None or scored.match is None:
-        return {"missing": [], "weak": [], "strong": []}
-    matched, missing = skill_rows(scored.match, names)
-    strong = [m for m in matched if m["evidence"] == "strong" and m["relation"] == "exact"]
-    weak = [m for m in matched if m not in strong]
-    return {"missing": missing, "weak": weak, "strong": strong}

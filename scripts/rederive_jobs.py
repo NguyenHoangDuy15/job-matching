@@ -7,6 +7,7 @@
 Trường:
   seniority  config/seniority.yaml (ô cấp bậc của nguồn → tiêu đề → số năm kinh nghiệm)
   work_mode  config/work_mode.yaml (tiêu đề/địa điểm → nội dung JD → có tỉnh thì onsite)
+  job_family config/job_families.yaml (tiêu đề → kỹ năng bắt buộc nếu tiêu đề chung chung → Khác)
 
 Tin mới crawl đã được gắn trong store.build_job_row. Tin không đổi nội dung thì crawl không ghi lại
 các cột này, nên chạy script mỗi khi đổi file yaml. Chạy lại nhiều lần được.
@@ -22,10 +23,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ingestion.crawl import _database_url  # noqa: E402
+from ingestion.job_family import infer_job_family  # noqa: E402
 from ingestion.seniority import infer_seniority, source_signals  # noqa: E402
 from ingestion.work_mode import infer_work_mode  # noqa: E402
 
-FIELDS = ("seniority", "work_mode")
+FIELDS = ("seniority", "work_mode", "job_family")
 
 # Payload gốc mới nhất (ô cấp bậc của nguồn, JSON-LD TELECOMMUTE) + địa điểm gốc + có tỉnh không.
 SQL = """
@@ -35,7 +37,9 @@ select j.id, j.title, j.years_exp_min, j.seniority::text, j.work_mode::text, j.s
        exists (select 1 from core.job_locations l where l.job_id = j.id),
        (select string_agg(distinct l.address_raw, '; ') from core.job_locations l
          where l.job_id = j.id),
-       snap.payload
+       snap.payload, j.job_family_id,
+       (select coalesce(array_agg(s.slug), '{}') from core.job_skills js
+          join ref.skills s on s.id = js.skill_id where js.job_id = j.id and js.level = 'required')
 from core.jobs j
 left join lateral (
   select p.payload
@@ -50,7 +54,10 @@ where j.origin = 'crawled'
 
 
 def derive(field: str, row: tuple) -> tuple[str, str]:
-    _, title, years, _, _, _, text, has_province, location, payload = row
+    _, title, years, _, _, _, text, has_province, location, payload, _, required = row
+    if field == "job_family":
+        fam, method = infer_job_family(title, required)
+        return fam, method
     if field == "seniority":
         y = float(years) if years is not None else None
         return infer_seniority(title, y, *source_signals(payload))
@@ -78,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     with psycopg.connect(dsn.replace("+psycopg", ""), prepare_threshold=None) as conn:
         rows = conn.execute(SQL).fetchall()
         for field in fields:
-            old_at = 3 if field == "seniority" else 4
+            old_at = {"seniority": 3, "work_mode": 4, "job_family": 10}[field]
             changes, methods, open_values, out = [], Counter(), Counter(), []
             for row in rows:
                 value, method = derive(field, row)
@@ -98,11 +105,11 @@ def main(argv: list[str] | None = None) -> int:
                 ):
                     print(f"   {job_id:>6} {value:8} {method:11} {title[:70]}")
             if args.apply and changes:
-                enum = "core.seniority" if field == "seniority" else "core.work_mode"
+                col, cast = {"seniority": ("seniority", "::core.seniority"),
+                             "work_mode": ("work_mode", "::core.work_mode"),
+                             "job_family": ("job_family_id", "::smallint")}[field]  # fmt: skip
                 with conn.cursor() as cur:
-                    cur.executemany(
-                        f"update core.jobs set {field} = %s::{enum} where id = %s", changes
-                    )
+                    cur.executemany(f"update core.jobs set {col} = %s{cast} where id = %s", changes)
                 conn.commit()
                 print(f"   đã ghi {len(changes)} tin")
         if not args.apply:

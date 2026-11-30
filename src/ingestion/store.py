@@ -21,6 +21,7 @@ from typing import Any, Literal
 
 from ingestion.dedup import canonical_url, dedup_hash
 from ingestion.fx import FxRate, FxSyncResult, load_latest_pg, sync_rates_pg
+from ingestion.job_family import infer_job_family
 from ingestion.location import ProvinceIndex, build_index, normalize_key, normalize_location
 from ingestion.models import JobPostingRaw
 from ingestion.quality import QualityCounter, build_report
@@ -148,6 +149,8 @@ def build_job_row(
         "title_norm": normalize_key(posting.title),
         "work_mode": work_mode,
         "seniority": seniority,  # suy từ nguồn/tiêu đề/số năm; không đưa vào content_hash
+        # S5-D02: nhóm nghề theo tiêu đề; tiêu đề chung chung được suy lại theo kỹ năng sau bước ③
+        "job_family_id": infer_job_family(posting.title)[0],
         "employment_type": posting.employment_type,
         "years_exp_min": posting.years_exp_min,
         "salary_raw": parsed.raw or None,

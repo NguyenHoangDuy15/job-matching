@@ -1364,6 +1364,28 @@ exception when others then
 end $$;
 reset role;
 
+-- Test nhóm 9 (S5-D02, migration 0023): matcher_ro đọc % thị trường; hồ sơ CV có câu trích
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+insert into results select 'get_cv_for_match trả khóa evidence cho từng kỹ năng',
+  coalesce(bool_and(sk ? 'evidence'), true)::text, 'true'
+  from jsonb_array_elements(api.get_cv_for_match(current_setting('test.cv_a')::uuid) -> 'skills') sk;
+reset role;
+set role matcher_ro;
+do $$ begin
+  perform count(*) from mart.skill_weekly;
+  insert into results values ('matcher_ro đọc được mart.skill_weekly', 'đọc được', 'đọc được');
+exception when insufficient_privilege then
+  insert into results values ('matcher_ro đọc được mart.skill_weekly', 'bị chặn', 'đọc được');
+end $$;
+do $$ begin
+  perform 1 from app.cv_skills limit 1;
+  insert into results values ('matcher_ro vẫn không đọc app.cv_skills', 'đọc được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('matcher_ro vẫn không đọc app.cv_skills', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 
