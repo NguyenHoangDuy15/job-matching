@@ -3,7 +3,9 @@
 import { FileText, Search, UploadCloud, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { JdReport } from "@/components/match-jd/jd-report";
 import type { CvOption } from "@/components/match/match-filters";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { checkCvFile, CV_ACCEPT, CV_HEAD_BYTES, formatBytes } from "@/lib/cv-file";
@@ -11,16 +13,15 @@ import { WORK_MODE_LABEL, type WorkMode } from "@/lib/jobs/filters";
 import { formatDay } from "@/lib/jobs/format";
 import {
   checkJdText,
-  describeJdInput,
   JD_MAX_CHARS,
   JD_MIN_CHARS,
   JD_TABS,
   jdHref,
   normalizeJdText,
-  toSingleJdBody,
   type JdInput,
   type JdTab,
 } from "@/lib/match-jd";
+import { fetchSingleMatch, type SingleOutcome } from "@/lib/match-single-source";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +34,7 @@ type FileState = { file: File; error: null } | { file: File | null; error: strin
 /**
  * Form 3 cách nhập JD + chọn CV (S5-H01 · wireframe_match_jd màn 1).
  * Đổi tab / tin / CV chỉ ghi lại URL bằng history.replaceState (không điều hướng) để không mất chữ đang dán.
- * Bấm Chấm: kiểm dữ liệu rồi dựng body cho POST /match/single-jd; gọi API thật ở S5-H04.
+ * Bấm Chấm: kiểm dữ liệu rồi chấm (S5-H02 dữ liệu mẫu, S5-H04 API thật), báo cáo hiện ngay dưới form.
  */
 export function JdForm({
   initialTab,
@@ -43,6 +44,7 @@ export function JdForm({
   initialCvId,
   savedPicks,
   recentPicks,
+  savedIds,
 }: {
   initialTab: JdTab;
   initialJob: PickJob | null;
@@ -51,6 +53,8 @@ export function JdForm({
   initialCvId: string;
   savedPicks: PickJob[];
   recentPicks: PickJob[];
+  /** public_id các tin đã lưu, để nút Lưu trong báo cáo hiện đúng trạng thái. */
+  savedIds: string[];
 }) {
   const [tab, setTab] = useState<JdTab>(initialTab);
   const [job, setJob] = useState<PickJob | null>(initialJob);
@@ -58,7 +62,12 @@ export function JdForm({
   const [file, setFile] = useState<FileState>(null);
   const [cvId, setCvId] = useState(initialCvId);
   const [showErrors, setShowErrors] = useState(false);
-  const [ready, setReady] = useState<{ input: JdInput; cvLabel: string } | null>(null);
+  const [run, setRun] = useState<
+    { status: "loading" } | { status: "done"; outcome: SingleOutcome; cvLabel: string } | null
+  >(null);
+  const runCtrl = useRef<AbortController | null>(null);
+  const cvSelect = useRef<HTMLSelectElement>(null);
+  const reportRef = useRef<HTMLDivElement>(null);
   const baseId = useId();
 
   const cv = cvs.find((c) => c.id === cvId);
@@ -83,123 +92,193 @@ export function JdForm({
   function pickTab(next: JdTab) {
     setTab(next);
     setShowErrors(false);
-    setReady(null);
+    clearResult();
   }
 
-  function submit(e: React.FormEvent) {
+  // Đổi JD / CV thì kết quả cũ không còn đúng: bỏ, và hủy lượt chấm đang chạy.
+  function clearResult() {
+    runCtrl.current?.abort();
+    setRun(null);
+  }
+
+  useEffect(() => () => runCtrl.current?.abort(), []);
+
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     setShowErrors(true);
     if (!input || !cv) return;
-    setReady({ input, cvLabel: `${cv.isPrimary ? "★ " : ""}${cv.label}` });
+    runCtrl.current?.abort();
+    const ctrl = new AbortController();
+    runCtrl.current = ctrl;
+    const cvLabel = `${cv.isPrimary ? "★ " : ""}${cv.label}`;
+    setRun({ status: "loading" });
+    requestAnimationFrame(() => reportRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    try {
+      const outcome = await fetchSingleMatch(cv.id, input, { signal: ctrl.signal, cvConfirmed: cv.confirmed });
+      if (!ctrl.signal.aborted) setRun({ status: "done", outcome, cvLabel });
+    } catch {
+      // bị hủy vì người dùng đổi lựa chọn: không hiện gì
+    }
+  }
+
+  function backToForm(focusCv: boolean) {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (focusCv) cvSelect.current?.focus();
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)]" aria-label="Chọn JD và CV">
-      <div className="grid content-start gap-3">
-        <div role="tablist" aria-label="Cách nhập JD" className="flex flex-wrap gap-1 border-b-2 border-foreground/80">
-          {JD_TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              id={`${baseId}-tab-${t.id}`}
-              aria-selected={tab === t.id}
-              aria-controls={`${baseId}-panel`}
-              onClick={() => pickTab(t.id)}
-              className={cn(
-                "-mb-0.5 rounded-t-md border border-b-0 px-3 py-1.5 text-sm",
-                tab === t.id ? "border-foreground bg-foreground font-medium text-background" : "bg-muted/50 hover:bg-muted",
-              )}
+    <div className="grid gap-6">
+      <form onSubmit={submit} className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)]" aria-label="Chọn JD và CV">
+        <div className="grid content-start gap-3">
+          <div role="tablist" aria-label="Cách nhập JD" className="flex flex-wrap gap-1 border-b-2 border-foreground/80">
+            {JD_TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                id={`${baseId}-tab-${t.id}`}
+                aria-selected={tab === t.id}
+                aria-controls={`${baseId}-panel`}
+                onClick={() => pickTab(t.id)}
+                className={cn(
+                  "-mb-0.5 rounded-t-md border border-b-0 px-3 py-1.5 text-sm",
+                  tab === t.id ? "border-foreground bg-foreground font-medium text-background" : "bg-muted/50 hover:bg-muted",
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-tab-${tab}`} className="grid gap-3">
+            {tab === "tin" && (
+              <JobPicker
+                job={job}
+                onPick={(j) => {
+                  setJob(j);
+                  clearResult();
+                }}
+                missingJob={missingJob && !job}
+                savedPicks={savedPicks}
+                recentPicks={recentPicks}
+                showError={showErrors && !job}
+              />
+            )}
+            {tab === "van-ban" && (
+              <TextInput
+                value={text}
+                onChange={(v) => {
+                  setText(v);
+                  clearResult();
+                }}
+                error={showErrors && !textCheck.ok ? textCheck.error : null}
+              />
+            )}
+            {tab === "tep" && (
+              <FileInput
+                state={file}
+                onChange={(f) => {
+                  setFile(f);
+                  clearResult();
+                }}
+                showError={showErrors}
+              />
+            )}
+          </div>
+        </div>
+
+        <div className="grid content-start gap-3 text-sm">
+          <label className="grid gap-1.5">
+            <span className="font-medium">CV dùng để chấm</span>
+            <select
+              ref={cvSelect}
+              className="h-8 w-full rounded-lg border border-input bg-background px-2"
+              value={cvId}
+              onChange={(e) => {
+                setCvId(e.target.value);
+                clearResult();
+              }}
             >
-              {t.label}
-            </button>
+              {cvs.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.isPrimary ? "★ " : ""}
+                  {c.label}
+                  {c.confirmed ? "" : " (chưa xác nhận)"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-xs text-muted-foreground">
+            Mặc định CV chính (★), chỉ hiện CV đã đọc xong.
+            {cv && !cv.confirmed && (
+              <>
+                {" "}
+                CV này chưa xác nhận hồ sơ kỹ năng:{" "}
+                <Link href={`/ho-so/${cv.id}/xac-nhan`} className="text-primary underline-offset-2 hover:underline">
+                  Xác nhận hồ sơ
+                </Link>{" "}
+                để điểm sát hơn.
+              </>
+            )}
+          </p>
+          <div className="grid gap-1">
+            <Button type="submit" className="h-9 w-fit" disabled={showErrors && !input}>
+              Chấm độ khớp
+            </Button>
+            {!input && <p className="text-xs text-muted-foreground">{missingHint(tab)}</p>}
+          </div>
+          {tab !== "tin" && (
+            <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+              JD bạn dán hoặc tải lên chỉ dùng để chấm và lưu vào lịch sử của bạn, không đăng lên trang Việc làm.
+            </p>
+          )}
+        </div>
+      </form>
+
+      <div ref={reportRef} className="scroll-mt-4">
+        {run?.status === "loading" && <ReportLoading />}
+        {run?.status === "done" &&
+          (run.outcome.ok ? (
+            <JdReport
+              data={run.outcome.data}
+              sample={run.outcome.source === "mock"}
+              elapsedMs={run.outcome.elapsedMs}
+              cvLabel={run.cvLabel}
+              saved={run.outcome.data.job.public_id != null && savedIds.includes(run.outcome.data.job.public_id)}
+              onOtherCv={() => backToForm(true)}
+              onOtherJd={() => {
+                clearResult();
+                if (tab === "tin") setJob(null);
+                backToForm(false);
+              }}
+            />
+          ) : (
+            <Alert variant="destructive">
+              <AlertTitle>{run.outcome.error.title}</AlertTitle>
+              <AlertDescription>{run.outcome.error.message}</AlertDescription>
+            </Alert>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+/** Đang chấm: các bước như wireframe màn 4 (trạng thái đầy đủ ở S5-H04). */
+function ReportLoading() {
+  return (
+    <div aria-busy="true" className="grid gap-3 rounded-lg border p-4">
+      <p role="status" className="text-sm text-muted-foreground">
+        Đang chấm: đọc JD → trích kỹ năng → chấm điểm → so kỹ năng…
+      </p>
+      <div className="grid gap-4 md:grid-cols-[7rem_minmax(0,1fr)]">
+        <div className="h-16 animate-pulse rounded bg-muted" />
+        <div className="grid gap-2">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-3 animate-pulse rounded bg-muted" style={{ width: `${90 - i * 12}%` }} />
           ))}
         </div>
-
-        <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-tab-${tab}`} className="grid gap-3">
-          {tab === "tin" && (
-            <JobPicker
-              job={job}
-              onPick={(j) => {
-                setJob(j);
-                setReady(null);
-              }}
-              missingJob={missingJob && !job}
-              savedPicks={savedPicks}
-              recentPicks={recentPicks}
-              showError={showErrors && !job}
-            />
-          )}
-          {tab === "van-ban" && (
-            <TextInput
-              value={text}
-              onChange={(v) => {
-                setText(v);
-                setReady(null);
-              }}
-              error={showErrors && !textCheck.ok ? textCheck.error : null}
-            />
-          )}
-          {tab === "tep" && (
-            <FileInput
-              state={file}
-              onChange={(f) => {
-                setFile(f);
-                setReady(null);
-              }}
-              showError={showErrors}
-            />
-          )}
-        </div>
       </div>
-
-      <div className="grid content-start gap-3 text-sm">
-        <label className="grid gap-1.5">
-          <span className="font-medium">CV dùng để chấm</span>
-          <select
-            className="h-8 w-full rounded-lg border border-input bg-background px-2"
-            value={cvId}
-            onChange={(e) => {
-              setCvId(e.target.value);
-              setReady(null);
-            }}
-          >
-            {cvs.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.isPrimary ? "★ " : ""}
-                {c.label}
-                {c.confirmed ? "" : " (chưa xác nhận)"}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="text-xs text-muted-foreground">
-          Mặc định CV chính (★), chỉ hiện CV đã đọc xong.
-          {cv && !cv.confirmed && (
-            <>
-              {" "}
-              CV này chưa xác nhận hồ sơ kỹ năng:{" "}
-              <Link href={`/ho-so/${cv.id}/xac-nhan`} className="text-primary underline-offset-2 hover:underline">
-                Xác nhận hồ sơ
-              </Link>{" "}
-              để điểm sát hơn.
-            </>
-          )}
-        </p>
-        <div className="grid gap-1">
-          <Button type="submit" className="h-9 w-fit" disabled={showErrors && !input}>
-            Chấm độ khớp
-          </Button>
-          {!input && <p className="text-xs text-muted-foreground">{missingHint(tab)}</p>}
-        </div>
-        {tab !== "tin" && (
-          <p className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
-            JD bạn dán hoặc tải lên chỉ dùng để chấm và lưu vào lịch sử của bạn, không đăng lên trang Việc làm.
-          </p>
-        )}
-        {ready && cv && <ReadyBox input={ready.input} cvLabel={ready.cvLabel} cvId={cv.id} />}
-      </div>
-    </form>
+    </div>
   );
 }
 
@@ -455,33 +534,6 @@ function FileInput({
         </p>
       )}
       {showError && !state && <p className="text-sm text-destructive">Chọn file JD (PDF hoặc DOCX).</p>}
-    </div>
-  );
-}
-
-/** Đã đủ dữ liệu: S5-H04 sẽ gửi body này tới POST /match/single-jd, kết quả hiện ở đây (S5-H02). */
-function ReadyBox({ input, cvLabel, cvId }: { input: JdInput; cvLabel: string; cvId: string }) {
-  const body = toSingleJdBody(cvId, input);
-  const preview =
-    "json" in body
-      ? JSON.stringify(
-          { ...body.json, ...(body.json.jd_text ? { jd_text: `${body.json.jd_text.slice(0, 80)}…` } : {}) },
-          null,
-          2,
-        )
-      : `multipart/form-data: cv_id=${cvId}, file=${input.kind === "file" ? input.file.name : ""}`;
-  return (
-    <div role="status" className="grid gap-2 rounded-lg border border-dashed p-3 text-xs">
-      <p className="text-sm">
-        Đã sẵn sàng chấm <b>{describeJdInput(input)}</b> với CV <b>{cvLabel}</b>.
-      </p>
-      <p className="text-muted-foreground">
-        API chấm một tin (POST /match/single-jd) đang được làm; kết quả sẽ hiện ở đây khi nối API (S5-H04).
-      </p>
-      <details>
-        <summary className="cursor-pointer text-primary">Dữ liệu sẽ gửi</summary>
-        <pre className="mt-1 overflow-x-auto rounded bg-muted p-2">{preview}</pre>
-      </details>
     </div>
   );
 }
