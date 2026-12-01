@@ -1593,12 +1593,12 @@ set role anon;
 insert into results select 'anon đọc api.v_skill_weekly (số liệu công khai)', share::text, '0.3000'
   from api.v_skill_weekly
  where week_start = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')::date and job_family_id = 9 and skill_id = 'python';
-do $ begin
+do $$ begin
   perform mart.backfill_skill_weekly(1);
   insert into results values ('anon không chạy được backfill_skill_weekly', 'chạy được', 'bị chặn');
 exception when insufficient_privilege then
   insert into results values ('anon không chạy được backfill_skill_weekly', 'bị chặn', 'bị chặn');
-end $;
+end $$;
 reset role;
 delete from core.job_skills where job_id in (select id from core.jobs where title like 'S6-H01 tin%');
 delete from core.jobs where title like 'S6-H01 tin%' and duplicate_of is not null;
