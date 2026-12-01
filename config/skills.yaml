@@ -191,7 +191,10 @@ skills:
   - {id: microservices, name: Microservices, level: 2, parent: group_backend, kind: hard, aliases: [microservice, micro-service, micro-services, microservices architecture, microservice architecture, kiến trúc microservices]}
   - {id: oop, name: OOP, level: 2, parent: group_backend, kind: hard, aliases: [lập trình hướng đối tượng, object-oriented programming, object oriented programming, hướng đối tượng]}
   - {id: design_patterns, name: Design Patterns, level: 2, parent: group_backend, kind: hard, aliases: [design pattern, mẫu thiết kế]}
-  - {id: solid, name: SOLID, level: 2, parent: group_backend, kind: hard, aliases: [solid principles, nguyên lý solid]}
+  # "Solid understanding of …" (tiếng Anh: vững) không phải SOLID: chỉ nhận chữ hoa + ngữ cảnh (S5-D06)
+  - {id: solid, name: SOLID, level: 2, parent: group_backend, kind: hard, aliases: [solid principles, nguyên lý solid],
+     ambiguous: true, context: [principles, principle, nguyên lý, nguyên tắc, oop, design pattern, design patterns,
+     clean code, clean architecture, hướng đối tượng, object oriented, dry, kiss], rule: {terms: [SOLID], forms: [SOLID]}}
   - {id: dsa, name: Cấu trúc dữ liệu và giải thuật, level: 2, parent: group_backend, kind: hard, aliases: [cấu trúc dữ liệu, giải thuật, thuật toán, data structures, algorithms, data structures and algorithms, cấu trúc dữ liệu & giải thuật]}
   - {id: system_design, name: System Design, level: 2, parent: group_backend, kind: hard, aliases: [thiết kế hệ thống, kiến trúc hệ thống, system architecture, software architecture, kiến trúc phần mềm]}
   - {id: clean_architecture, name: Clean Architecture, level: 2, parent: group_backend, kind: hard}
@@ -252,6 +255,8 @@ skills:
     context: [frontend, front-end, javascript, js, typescript, component, components, hooks, redux,
               ui, web, spa, next.js, nextjs, html, css, vue, angular]
     rule: {terms: [React], forms: [React, REACT]}
+  - {id: react_query, name: React Query, level: 3, parent: javascript, category: 3, kind: framework, aliases: [tanstack query, react-query, reactquery, tanstack react query]}
+  - {id: storybook, name: Storybook, level: 2, parent: group_frontend_mobile, kind: tool, aliases: [storybook.js, storybookjs]}
   - {id: nextjs, name: Next.js, level: 3, parent: javascript, category: 3, kind: framework, aliases: [nextjs, next js]}
   - {id: vuejs, name: Vue.js, level: 3, parent: javascript, category: 3, kind: framework, aliases: [vue, vuejs, vue js, vue3, vue 3, vue2]}
   - {id: nuxtjs, name: Nuxt.js, level: 3, parent: javascript, category: 3, kind: framework, aliases: [nuxt, nuxtjs]}
@@ -422,6 +427,7 @@ skills:
     context: [word, powerpoint, office, báo cáo, report, data, dữ liệu, vba, pivot, tin học,
               google sheets, sql, power bi, số liệu, thành thạo, sử dụng]
     rule: {terms: [Excel], forms: [Excel, EXCEL], reject: [excel at, excel in, to excel]}
+  - {id: misa, name: MISA, level: 2, parent: group_data_ai, kind: tool, aliases: [phần mềm misa, misa sme, misa amis, phần mềm kế toán misa]}
   - {id: google_sheets, name: Google Sheets, level: 2, parent: group_data_ai, kind: tool, aliases: [google sheet, google spreadsheet]}
   - {id: sas, name: SAS, level: 2, parent: group_data_ai, kind: tool, aliases: [spss, stata]}
   - {id: google_analytics, name: Google Analytics, level: 2, parent: group_data_ai, kind: tool, aliases: [ga4, google tag manager]}
