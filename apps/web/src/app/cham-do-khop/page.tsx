@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageShell } from "@/components/home-cards";
 import { JdForm, type PickJob } from "@/components/match-jd/jd-form";
+import { JdHistory } from "@/components/match-jd/jd-history";
 import type { CvOption } from "@/components/match/match-filters";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { formatDay } from "@/lib/jobs/format";
 import { matchableCvs, pickCv } from "@/lib/match";
 import { parseSimulation } from "@/lib/match-errors";
 import { MATCH_JD_PATH, parseJdParams } from "@/lib/match-jd";
+import type { SingleHistoryRow } from "@/lib/match-single-saved";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Chấm độ khớp" };
@@ -64,7 +66,7 @@ export default async function MatchJdPage({ searchParams }: PageProps<"/cham-do-
   const simulate = parseSimulation(query["gia-lap"]); // S5-H04: giả lập lỗi ở lần chấm đầu
   const api = (await createClient()).schema("api");
 
-  const [cvs, job, saved, history, savedAll] = await Promise.all([
+  const [cvs, job, saved, history, savedAll, singles] = await Promise.all([
     api
       .from("v_my_cvs")
       .select("id, mime, original_name, parse_status, is_primary, created_at, profile_confirmed_at")
@@ -91,6 +93,12 @@ export default async function MatchJdPage({ searchParams }: PageProps<"/cham-do-
       .returns<HistoryResults[]>(),
     // Mọi tin đã lưu (kể cả đã đóng) để nút Lưu trong báo cáo hiện đúng trạng thái (S5-H02).
     api.from("v_my_saved_jobs").select("public_id").returns<{ public_id: string }[]>(),
+    // S5-H05: 10 lần chấm gần nhất (migration 0026). View chưa có / lỗi thì ẩn mục lịch sử.
+    api
+      .from("v_my_single_history")
+      .select("id, cv_id, created_at, score_h, job_public_id, job_origin, job_title, company_name, job_is_open")
+      .order("created_at", { ascending: false })
+      .returns<SingleHistoryRow[]>(),
   ]);
 
   if (cvs.error) {
@@ -164,6 +172,10 @@ export default async function MatchJdPage({ searchParams }: PageProps<"/cham-do-
         recentPicks={recentPicks}
         savedIds={savedAll.error ? [] : (savedAll.data ?? []).map((s) => s.public_id)}
         simulate={simulate}
+      />
+      <JdHistory
+        rows={singles.error ? null : (singles.data ?? [])}
+        cvLabels={Object.fromEntries(all.map((c) => [c.id, `${c.is_primary ? "★ " : ""}${cvLabel(c)}`]))}
       />
     </PageShell>
   );

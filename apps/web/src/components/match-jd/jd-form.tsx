@@ -2,6 +2,7 @@
 
 import { FileText, Search, UploadCloud, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { JdReport } from "@/components/match-jd/jd-report";
 import { SkillGapTable } from "@/components/match-jd/skill-gap-table";
@@ -71,6 +72,7 @@ export function JdForm({
   const [run, setRun] = useState<
     { status: "loading"; slow: boolean } | { status: "done"; outcome: SingleOutcome; cvLabel: string; attempt: number } | null
   >(null);
+  const router = useRouter();
   const runCtrl = useRef<AbortController | null>(null);
   const attempts = useRef(0);
   const lastRun = useRef<{ cvId: string; input: JdInput; cvConfirmed: boolean; cvLabel: string } | null>(null);
@@ -137,7 +139,11 @@ export function JdForm({
         simulate: attempt === 0 ? simulate : null,
         auth: browserAuth(),
       });
-      if (!ctrl.signal.aborted) setRun({ status: "done", outcome, cvLabel: job.cvLabel, attempt });
+      if (!ctrl.signal.aborted) {
+        setRun({ status: "done", outcome, cvLabel: job.cvLabel, attempt });
+        // Lượt mới đã lưu (S5-H05): tải lại danh sách "10 lần chấm gần nhất" ở trang, giữ nguyên form.
+        if (outcome.ok && outcome.data.request_id) router.refresh();
+      }
     } catch {
       // bị hủy vì người dùng đổi lựa chọn: không hiện gì
     } finally {
@@ -265,6 +271,7 @@ export function JdForm({
           (run.outcome.ok ? (
             <div className="grid gap-4">
               <JdReport
+                permalink={run.outcome.data.request_id ? `/cham-do-khop/${run.outcome.data.request_id}` : undefined}
                 data={run.outcome.data}
                 sample={run.outcome.source === "mock"}
                 elapsedMs={run.outcome.elapsedMs}
