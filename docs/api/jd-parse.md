@@ -98,7 +98,8 @@ RLS sẵn có (0001, 0023): HR chỉ ghi / đọc JD của công ty mình, HR c�
 ## Cấu hình
 
 Không cần migration, không cần `MATCHER_DATABASE_URL` (chạy được cả khi kho tin đang nạp). Bộ gắn
-kỹ năng nạp sẵn lúc khởi động. Header `Server-Timing`: `file`, `parse`, `total`.
+kỹ năng (~190 MB RAM) nạp ở lượt gọi đầu tiên (thêm ~1,3 giây), không nạp lúc khởi động để giữ RAM
+dưới 512 MB của Render. Header `Server-Timing`: `file`, `parse`, `total`.
 
 **Cold start:** nếu dịch vụ Render ở gói miễn phí (ngủ sau 15 phút không có request), lượt đầu
 sau đó phải chờ máy khởi động (có thể > 10 giây). Demo: mở `/health` trước 1 phút, hoặc bật ping

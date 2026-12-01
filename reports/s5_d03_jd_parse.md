@@ -18,7 +18,7 @@ Ngày 01/12/2026 · Duy · Issue #519 (US-23 #416) · Đo: `scripts/bench_jd_par
 | Cấp bậc | Tiêu đề → dòng "Cấp bậc: / Level: …" trong JD → số năm; trả `seniority_method` | HR hay ghi dòng "Cấp bậc"; tin crawl có ô này riêng nên trước đây không cần |
 | Quyền | Chỉ `hr` / `admin` đang hoạt động (claim JWT); tài khoản chờ duyệt / khóa đã chặn ở `verify_token` | US-23 là chức năng HR |
 | Không ghi DB | Web S5-T05 lưu thẳng `core.jobs` (origin `hr`) + `core.job_skills` qua Supabase | RLS công ty đã có (S5-T01), không cần migration, không thêm quyền cho API |
-| Tốc độ | Không gọi mạng / LLM; bộ gắn kỹ năng nạp sẵn lúc khởi động (1,3 giây) | AC ≤ 10 giây |
+| Tốc độ | Không gọi mạng / LLM; bộ gắn kỹ năng (~190 MB) nạp ở lượt gọi đầu (1,3 giây), không nạp lúc khởi động | AC ≤ 10 giây; Render chỉ 512 MB RAM (sự cố 01/12, PR #715) |
 
 Đã tách phần đọc JD dùng chung (`api/jd_input.py`: lỗi, đọc file ≤ 5 MB, nạp bộ gắn kỹ năng) cho
 `/match/single-jd` và `/jd/parse`: cùng mã lỗi, cùng thông báo tiếng Việt.

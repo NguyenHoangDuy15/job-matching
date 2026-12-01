@@ -4,6 +4,7 @@ nghiệm, cấp bậc để chỉnh rồi lưu (S5-T05). Schema: docs/api/jd-par
   JSON {jd_text}       JD dán (200–20.000 ký tự)
   multipart {file}     JD PDF / DOCX ≤ 5 MB
 Chỉ HR / admin đang hoạt động. Không ghi DB, không gọi mạng: AC "≤ 10 giây" (đo ~30 ms / JD).
+Bộ gắn kỹ năng (~190 MB) nạp ở lượt gọi đầu (~1,3 giây), KHÔNG nạp lúc khởi động: Render 512 MB.
 """
 
 from __future__ import annotations

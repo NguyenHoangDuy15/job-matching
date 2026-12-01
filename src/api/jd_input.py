@@ -63,13 +63,3 @@ def analyzer(state):
             a = state.single_analyzer = Analyzer()
         return a
 
-
-def warm(state) -> None:
-    """Nạp sẵn lúc khởi động để lượt gọi đầu không chờ (AC S5-D03 ≤ 10 giây)."""
-    from api.match import _taxonomy
-    from skillkit.levels.pipeline import SKILLS_YAML
-    from skillkit.taxonomy import load_taxonomy
-
-    labeler(state)
-    analyzer(state)
-    _taxonomy(SKILLS_YAML, load_taxonomy)

@@ -34,10 +34,6 @@ async def lifespan(app: FastAPI):
         app.state.warm = app.state.pool.warm()
 
     threading.Thread(target=warm, daemon=True).start()  # không chặn cổng mở (Cloud Run/HF đợi)
-    from api.jd_input import warm as warm_jd
-
-    # S5-D03: bộ gắn kỹ năng nạp sẵn cho /jd/parse, /match/single-jd (lượt đầu không chờ)
-    threading.Thread(target=warm_jd, args=(app.state,), daemon=True).start()
     if not hasattr(app.state, "match_engine"):  # test có thể gắn sẵn kho tin giả
         setup_matcher(app, settings)
     if not hasattr(app.state, "metrics"):  # S4-T04; test gắn sẵn bộ ghi giả
