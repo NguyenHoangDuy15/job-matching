@@ -21,7 +21,7 @@ const NAV: Record<Role | "guest", NavItem[]> = {
   ],
   hr: [
     { href: "/hr", label: "Tổng quan" },
-    { href: "/hr/jd", label: "JD của tôi", soon: "Sprint 5" },
+    { href: "/hr/tin-tuyen-dung", label: "Tin tuyển dụng" },
     { href: "/hr/ung-vien", label: "Ứng viên", soon: "Sprint 6" },
   ],
   admin: [

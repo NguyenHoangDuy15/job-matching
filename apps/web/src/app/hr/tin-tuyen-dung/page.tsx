@@ -67,9 +67,14 @@ export default async function HrJobsPage({ searchParams }: PageProps<"/hr/tin-tu
         <p className="text-sm text-muted-foreground">
           JD của công ty bạn, mới cập nhật lên trước. Giờ Việt Nam.
         </p>
-        <Link href="/hr" className={buttonVariants({ variant: "outline", size: "sm" })}>
-          Về tổng quan
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/hr" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Về tổng quan
+          </Link>
+          <Link href="/hr/tin-tuyen-dung/moi" className={buttonVariants({ size: "sm" })}>
+            Tạo JD mới
+          </Link>
+        </div>
       </div>
 
       <nav aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-2">
@@ -99,9 +104,14 @@ export default async function HrJobsPage({ searchParams }: PageProps<"/hr/tin-tu
           </AlertDescription>
         </Alert>
       ) : jobs.length === 0 ? (
-        <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-          {EMPTY_TEXT[filter]}
-        </p>
+        <div className="grid justify-items-center gap-3 rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+          <p>{EMPTY_TEXT[filter]}</p>
+          {(filter === "all" || filter === "draft") && (
+            <Link href="/hr/tin-tuyen-dung/moi" className={buttonVariants({ size: "sm" })}>
+              Tạo JD đầu tiên
+            </Link>
+          )}
+        </div>
       ) : (
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full min-w-[720px] text-sm">
@@ -112,12 +122,17 @@ export default async function HrJobsPage({ searchParams }: PageProps<"/hr/tin-tu
                 <th className="px-3 py-2 font-medium">Ngày đăng</th>
                 <th className="px-3 py-2 font-medium">Hạn nộp</th>
                 <th className="px-3 py-2 font-medium">Cập nhật</th>
+                <th className="px-3 py-2 text-right font-medium">Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {jobs.map((job) => (
                 <tr key={job.id} className="border-t">
-                  <td className="px-3 py-2 font-medium">{job.title}</td>
+                  <td className="px-3 py-2 font-medium">
+                    <Link href={`/hr/tin-tuyen-dung/${job.id}`} className="hover:underline">
+                      {job.title}
+                    </Link>
+                  </td>
                   <td className="px-3 py-2">
                     <span
                       className={cn(
@@ -131,6 +146,14 @@ export default async function HrJobsPage({ searchParams }: PageProps<"/hr/tin-tu
                   <td className="px-3 py-2 whitespace-nowrap">{formatDateTimeVN(job.posted_at)}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{formatDateTimeVN(job.valid_through)}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{formatDateTimeVN(job.updated_at)}</td>
+                  <td className="px-3 py-2 text-right whitespace-nowrap">
+                    <Link
+                      href={`/hr/tin-tuyen-dung/${job.id}`}
+                      className={buttonVariants({ variant: "ghost", size: "xs" })}
+                    >
+                      Chỉnh sửa
+                    </Link>
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -32,7 +32,7 @@ export type PickJob = { publicId: string; title: string; meta: string };
 
 type SearchRow = { public_id: string; title: string; company: string | null; work_mode: WorkMode; valid_through: string | null };
 
-type FileState = { file: File; error: null } | { file: File | null; error: string } | null;
+export type FileState = { file: File; error: null } | { file: File | null; error: string } | null;
 
 /**
  * Form 3 cách nhập JD + chọn CV (S5-H01 · wireframe_match_jd màn 1).
@@ -468,7 +468,7 @@ function QuickPicks({ title, picks, onPick }: { title: string; picks: PickJob[];
 }
 
 /** Tab 2: ô dán JD, đếm ký tự sau khi gọn khoảng trắng (đúng như sẽ gửi). */
-function TextInput({ value, onChange, error }: { value: string; onChange: (v: string) => void; error: string | null }) {
+export function TextInput({ value, onChange, error }: { value: string; onChange: (v: string) => void; error: string | null }) {
   const id = useId();
   const count = normalizeJdText(value).length;
   return (
@@ -499,7 +499,7 @@ function TextInput({ value, onChange, error }: { value: string; onChange: (v: st
 }
 
 /** Tab 3: chọn / kéo thả file JD. Dùng chung luật với tải CV (PDF, DOCX ≤ 5 MB, kiểm byte đầu tệp). */
-function FileInput({
+export function FileInput({
   state,
   onChange,
   showError,
