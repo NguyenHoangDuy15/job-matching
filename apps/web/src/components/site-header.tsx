@@ -17,7 +17,7 @@ const NAV: Record<Role | "guest", NavItem[]> = {
     { href: "/cham-do-khop", label: "Chấm độ khớp" }, // S5-H01
     { href: "/viec-da-luu", label: "Việc đã lưu" }, // S4-H05
     { href: "/ho-so", label: "Hồ sơ CV" }, // Hồ sơ của tôi (S3-H04)
-    { href: "/ky-nang-hot", label: "Kỹ năng hot", soon: "Sprint 6" },
+    { href: "/ky-nang-hot", label: "Kỹ năng hot" }, // S6-H05
   ],
   hr: [
     { href: "/hr", label: "Tổng quan" },
