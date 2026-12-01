@@ -158,7 +158,7 @@ def _single(request: Request, cv_id: uuid.UUID, src: dict, user: User, settings:
             job = snapshot.jobs[in_corpus_id]
         else:
             try:
-                jd = prepare_jd(jd_raw or "", _labeler(state), tax, _analyzer(state))
+                jd = prepare_jd(jd_raw or "", _labeler(state, settings), tax, _analyzer(state))
             except JdError as e:
                 raise _err(422, e.code, e.message_vi) from None
             timings["jd_prepare"] = _ms(t)

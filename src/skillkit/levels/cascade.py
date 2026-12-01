@@ -17,6 +17,7 @@ SOURCE_RANK = {
     "rule_cue": 4,
     "model": 3,
     "rule_mixed": 3,
+    "llm": 2,  # Tầng 3 (S5-D04): chỉ thêm kỹ năng Tầng 1+2 không thấy
     "fallback": 1,
     "rule_desc": 0,
 }
@@ -60,8 +61,8 @@ class JobSkill:
 
     @property
     def extractor(self) -> str:
-        """Giá trị enum core.extractor: model → jev, luật → dict."""
-        return "jev" if self.source == "model" else "dict"
+        """Giá trị enum core.extractor: model → jev, LLM (Tầng 3) → llm, luật → dict."""
+        return {"model": "jev", "llm": "llm"}.get(self.source, "dict")
 
 
 def _from_model(p: float) -> Decision:

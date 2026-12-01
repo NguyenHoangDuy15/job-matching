@@ -61,12 +61,18 @@ def rule_section(label: str, line: str, has_sections: bool) -> Sec:
     return _SECTION[label]
 
 
+@lru_cache(maxsize=1)
+def _taxonomy():
+    return load_taxonomy(SKILLS_YAML)
+
+
 @dataclass
 class SkillLabeler:
     matcher: SkillMatcher
     clf: Tier2Classifier | None = None
     config: CascadeConfig | None = None
     cues: Cues | None = None
+    tier3: object | None = None  # skillkit.llm.gateway.Tier3 (S5-D04); None = dừng ở Tầng 2
 
     @classmethod
     def default(cls, with_model: bool = True) -> "SkillLabeler":
@@ -74,6 +80,11 @@ class SkillLabeler:
         clf = load_tier2(ROOT / config.model_path) if with_model else None
         matcher = SkillMatcher(load_taxonomy(SKILLS_YAML))
         return cls(matcher, clf, config, load_cues())
+
+    @property
+    def taxonomy(self):
+        """Từ điển kỹ năng (config/skills.yaml) — Tầng 3 lấy danh sách slug hợp lệ từ đây."""
+        return _taxonomy()
 
     @property
     def model_version(self) -> str:
@@ -128,7 +139,35 @@ class SkillLabeler:
         return self.mentions(jd_id, lines, has_sections)
 
     def label_text(self, jd_id: str, jd_text: str) -> list[JobSkill]:
-        return aggregate(self.decide_all(self.text_mentions(jd_id, jd_text)))
+        return self.label_text_info(jd_id, jd_text)[0]
 
     def label_columns(self, jd_id: str, columns: Mapping[str, str | None]) -> list[JobSkill]:
-        return aggregate(self.decide_all(self.column_mentions(jd_id, columns)))
+        return self.label_columns_info(jd_id, columns)[0]
+
+    def label_text_info(self, jd_id: str, jd_text: str) -> tuple[list[JobSkill], dict]:
+        rows = aggregate(self.decide_all(self.text_mentions(jd_id, jd_text)))
+        return self._funnel(jd_id, jd_text, rows)
+
+    def label_columns_info(
+        self, jd_id: str, columns: Mapping[str, str | None]
+    ) -> tuple[list[JobSkill], dict]:
+        rows = aggregate(self.decide_all(self.column_mentions(jd_id, columns)))
+        heads = {"description": "Mô tả công việc", "requirements": "Yêu cầu ứng viên",
+                 "preferred": "Ưu tiên", "benefits": "Quyền lợi"}  # fmt: skip
+        text = "\n".join(f"{heads[n]}\n{columns[n]}" for n in SECTION_COLUMNS if columns.get(n))
+        return self._funnel(jd_id, text, rows)
+
+    def _funnel(self, jd_id: str, text: str, rows: list[JobSkill]) -> tuple[list[JobSkill], dict]:
+        """Tầng 3 (S5-D04): Tầng 1+2 bắt < 3 kỹ năng bắt buộc/ưu tiên → hỏi LLM, thêm kỹ năng
+        hợp lệ. Lỗi gì cũng trả kết quả Tầng 1+2."""
+        if self.tier3 is None:
+            return rows, {"status": "off"}
+        try:
+            added, info = self.tier3.extract(jd_id, text, rows)
+        except Exception as e:  # noqa: BLE001 — Tầng 3 không bao giờ làm hỏng phễu
+            return rows, {"status": "unavailable", "errors": [type(e).__name__]}
+        if not added:
+            return rows, info
+        upgraded = {r.skill_id for r in added}  # "mentioned" được LLM nâng mức: thay dòng cũ
+        info["upgraded"] = sum(1 for r in rows if r.skill_id in upgraded)
+        return [r for r in rows if r.skill_id not in upgraded] + added, info

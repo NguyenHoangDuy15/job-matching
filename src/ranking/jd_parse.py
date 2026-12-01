@@ -28,6 +28,8 @@ WARNINGS_VI = {
     "no_required": "Chưa có kỹ năng bắt buộc. JD nên có mục Yêu cầu để lọc ứng viên chính xác.",
     "no_years": "JD không ghi số năm kinh nghiệm. Có thể nhập tay nếu cần.",
     "seniority_unknown": "Chưa suy được cấp bậc từ tiêu đề hay số năm. Hãy chọn cấp bậc.",
+    "llm_added": "{n} kỹ năng do AI gợi ý thêm (JD ít từ khóa quen thuộc). Kiểm tra trước khi lưu.",
+    "llm_unavailable": "Chưa gọi được AI để gợi ý thêm kỹ năng. Hãy thêm kỹ năng bằng tay.",
 }
 
 
@@ -92,6 +94,11 @@ def parse_jd(raw_text: str, labeler, tax, analyzer) -> dict:
         warnings.append(_warn("no_years"))
     if sen is None:
         warnings.append(_warn("seniority_unknown"))
+    llm = jd.llm or {"status": "off"}
+    if llm.get("added"):
+        warnings.append(_warn("llm_added", n=llm["added"]))
+    elif llm.get("status") in ("unavailable", "over_budget"):
+        warnings.append(_warn("llm_unavailable"))
 
     from ranking.single import _skill_name
 
@@ -118,4 +125,5 @@ def parse_jd(raw_text: str, labeler, tax, analyzer) -> dict:
         "section_method": jd.section_method,
         "jd_sha256": jd.sha256,
         "warnings": warnings,
+        "llm": {k: llm.get(k) for k in ("status", "model", "added") if k in llm},
     }

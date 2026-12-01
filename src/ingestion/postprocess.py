@@ -67,6 +67,7 @@ def label_skills(store) -> bool:
             return True
         sync_skill_seed(conn)
         labeler = SkillLabeler.default()
+        labeler.tier3 = _tier3(labeler, conn)
         version = labeler.model_version
         rows = {
             r[0]: r for r in select_jobs(conn, model_version=version, only_open=True, stale=True)
@@ -82,6 +83,8 @@ def label_skills(store) -> bool:
         _log(f"  ✗ gắn kỹ năng lỗi: {exc!r}")
         return False
     tier2 = "có Tầng 2" if labeler.clf else "chỉ luật (không có file model)"
+    if labeler.tier3 is not None:
+        tier2 += f", Tầng 3 LLM {labeler.tier3.calls} lượt gọi"
     _log(
         f"== kỹ năng ({version}, {tier2}) ==\n"
         f"  tin đổi trong lượt: {len(changed_ids)} · đã gắn: {stats.get('tin', 0)} tin · "
@@ -89,6 +92,18 @@ def label_skills(store) -> bool:
         f"chỉ nhắc {stats.get('mentioned', 0)} · nhóm nghề cập nhật {families}"
     )
     return True
+
+
+def _tier3(labeler, conn):
+    """S5-D04: có LLM_API_KEY thì bật Tầng 3 chế độ batch (model dự phòng, tối đa max_calls lượt
+    gọi mỗi lượt crawl; cache / chi phí ghi ops.llm_* bằng kết nối crawl). Lỗi → không có Tầng 3."""
+    try:
+        from skillkit.llm.gateway import from_env
+
+        return from_env(labeler.taxonomy, "batch", conn=conn)
+    except Exception as exc:  # noqa: BLE001
+        _log(f"  ! không bật được Tầng 3: {exc!r}")
+        return None
 
 
 def _update_families(conn, ids: list[int]) -> int:

@@ -119,6 +119,12 @@ cho chính người dán). Người khác gọi → `null`.
 | 502 | `supabase_error` | Có lỗi hệ thống, hãy thử lại. |
 | 503 | `engine_warming`, `matcher_not_configured` | Như `/match/jobs` |
 
+## Tầng 3 (S5-D04)
+
+JD dán / tải file đi qua cùng phễu gắn kỹ năng với `/jd/parse`: nếu Tầng 1+2 bắt < 3 kỹ năng
+bắt buộc/ưu tiên thì hỏi Gemini (≤ 6 giây, có cache); kỹ năng AI thêm được tính vào điểm và bảng
+kỹ năng như kỹ năng từ điển. Lỗi AI không làm hỏng lượt chấm.
+
 ## Riêng tư
 
 JD dán / tải file lưu thành tin `core.jobs.origin = 'user_paste'` của chính người dán (RLS: chỉ

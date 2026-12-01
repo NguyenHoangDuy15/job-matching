@@ -51,6 +51,8 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          # Tầng 3 gắn kỹ năng (S5-D04). Chưa đặt secret: phễu dừng ở Tầng 2, không lỗi.
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "::error::Thiếu secret DATABASE_URL."
