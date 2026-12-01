@@ -32,6 +32,7 @@ export function JdReport({
   saved,
   onOtherCv,
   onOtherJd,
+  permalink,
 }: {
   data: SingleMatchResponse;
   sample: boolean;
@@ -40,6 +41,8 @@ export function JdReport({
   saved: boolean;
   onOtherCv: () => void;
   onOtherJd: () => void;
+  /** Đường dẫn mở lại kết quả này (S5-H05), có khi API đã lưu lượt chấm (request_id). */
+  permalink?: string;
 }) {
   const { score: scoreWarnings, profile } = splitWarnings(r.warnings);
   const dropped = droppedComponents(r.components);
@@ -75,6 +78,14 @@ export function JdReport({
         {r.source !== "job" && <span className="rounded border px-1.5 text-xs text-muted-foreground">{r.source === "file" ? "File" : "JD dán"}</span>}
         <span className="text-xs text-muted-foreground sm:ml-auto">
           CV: {cvLabel} · chấm lúc {scoredAtText(r.scored_at)} · trả lời trong {numberVi(elapsedMs / 1000, 1)} giây
+          {permalink && (
+            <>
+              {" · "}
+              <Link href={permalink} className="text-primary underline underline-offset-2">
+                Đường dẫn kết quả
+              </Link>
+            </>
+          )}
         </span>
       </header>
 
