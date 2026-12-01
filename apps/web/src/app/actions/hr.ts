@@ -4,6 +4,12 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { hrRequestErrorMessage, validateHrFields, type HrFields } from "@/lib/hr/hr-request";
+import {
+  hrSaveJobErrorMessage,
+  validateJdForm,
+  type JdFormValues,
+  type SaveJobAction,
+} from "@/lib/hr/jd-parse";
 import { sendHrReviewEmail } from "@/lib/email/hr-review";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -169,4 +175,43 @@ export async function reviewHrRequestAction(_prev: FormState, formData: FormData
     };
   }
   return { message: `${done} Đã gửi email tới ${to}.` };
+}
+
+export type SaveHrJobResult =
+  | { ok: true; id: number; publicId: string; skillsCount: number; action: SaveJobAction }
+  | { ok: false; error: string; field?: "title" | "years_exp_min" };
+
+/** HR tạo mới hoặc cập nhật JD kèm danh sách kỹ năng bắt buộc / ưu tiên qua api.hr_save_job (0032). */
+export async function saveHrJobAction(input: {
+  jobId: number | null;
+  action: SaveJobAction;
+  values: JdFormValues;
+}): Promise<SaveHrJobResult> {
+  if (!isSupabaseConfigured) {
+    return { ok: false, error: NOT_CONFIGURED.error! };
+  }
+
+  const checked = validateJdForm(input.values, input.action, input.jobId);
+  if (!checked.ok) return checked;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.schema("api").rpc("hr_save_job", checked.args);
+  if (error) return { ok: false, error: hrSaveJobErrorMessage(error) };
+
+  const out = data as { id?: number | string; public_id?: string; skills?: number } | null;
+  const savedId = Number(out?.id);
+  if (!Number.isSafeInteger(savedId) || savedId <= 0) {
+    return { ok: false, error: "Chưa nhận được mã JD sau khi lưu. Hãy tải lại danh sách để kiểm tra." };
+  }
+
+  revalidatePath("/hr");
+  revalidatePath("/hr/tin-tuyen-dung");
+  revalidatePath(`/hr/tin-tuyen-dung/${savedId}`);
+  return {
+    ok: true,
+    id: savedId,
+    publicId: typeof out?.public_id === "string" ? out.public_id : "",
+    skillsCount: typeof out?.skills === "number" ? out.skills : checked.args.p_skills.length,
+    action: input.action,
+  };
 }

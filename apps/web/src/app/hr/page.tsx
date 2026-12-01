@@ -39,9 +39,14 @@ export default async function HrHomePage() {
     <PageShell title="Tổng quan tuyển dụng">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">Theo dõi JD và ứng viên của công ty bạn.</p>
-        <Link href="/hr/tin-tuyen-dung" className={buttonVariants({ variant: "outline", size: "sm" })}>
-          Xem tin tuyển dụng
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/hr/tin-tuyen-dung" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Xem tin tuyển dụng
+          </Link>
+          <Link href="/hr/tin-tuyen-dung/moi" className={buttonVariants({ size: "sm" })}>
+            Tạo JD mới
+          </Link>
+        </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         {openError ? (

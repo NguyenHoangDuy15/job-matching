@@ -1717,6 +1717,83 @@ delete from mart.skill_weekly
  where job_family_id = 9 or skill_id in (select id from ref.skills where slug in ('s6h02_hiem', 's6h02_moi'));
 delete from ref.skills where slug in ('s6h02_hiem', 's6h02_moi');
 
+-- Test nhóm 11 (S5-T05, migration 0032): HR tạo / sửa / lưu JD kèm kỹ năng, cô lập theo công ty
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+select set_config('test.hr_job', (v ->> 'id'), false)
+  from (select api.hr_save_job(null, 'JD test S5-T05', 'Mô tả', 'Yêu cầu', null, null, 2, 'junior',
+                               'hybrid', null, 'draft',
+                               jsonb_build_array(jsonb_build_object(
+                                 'slug', (select slug from ref.skills order by id limit 1),
+                                 'level', 'required'))) v) t;
+insert into results select 'hr_save_job: HR A lưu nháp kèm 1 kỹ năng',
+  jsonb_array_length(api.hr_get_job(current_setting('test.hr_job')::bigint) -> 'skills')::text, '1';
+insert into results select 'hr_get_job: JD mới lưu là nháp',
+  api.hr_get_job(current_setting('test.hr_job')::bigint) ->> 'ui_status', 'draft';
+select api.hr_save_job(current_setting('test.hr_job')::bigint, 'JD test S5-T05', null, null, null,
+                       null, null, null, null, null, 'publish', '[]'::jsonb);
+insert into results select 'hr_save_job: đăng tuyển chuyển sang open',
+  api.hr_get_job(current_setting('test.hr_job')::bigint) ->> 'ui_status', 'open';
+do $$
+declare
+  v_state text;
+  v_case  record;
+begin
+  for v_case in
+    select * from (values
+      ('hr_save_job: hành động không hợp lệ', 'JD x', 'delete', '22023'),
+      ('hr_save_job: thiếu tiêu đề', '   ', 'draft', '22023')
+    ) t(name, title, action, expected)
+  loop
+    begin
+      perform api.hr_save_job(null, v_case.title, null, null, null, null, null, null, null, null,
+                              v_case.action, '[]'::jsonb);
+      insert into results values (v_case.name, 'saved', v_case.expected);
+    exception when others then
+      get stacked diagnostics v_state = returned_sqlstate;
+      insert into results values (v_case.name, v_state, v_case.expected);
+    end;
+  end loop;
+end $$;
+reset role;
+-- HR công ty B không đọc / sửa được JD của A
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000c","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000b"}';
+do $$
+declare v_state text;
+begin
+  perform api.hr_get_job(current_setting('test.hr_job')::bigint);
+  insert into results values ('hr_get_job: HR B không đọc JD của A', 'đọc được', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('hr_get_job: HR B không đọc JD của A', v_state, 'P0002');
+end $$;
+do $$
+declare v_state text;
+begin
+  perform api.hr_save_job(current_setting('test.hr_job')::bigint, 'Chiếm JD', null, null, null,
+                          null, null, null, null, null, 'close', '[]'::jsonb);
+  insert into results values ('hr_save_job: HR B không sửa JD của A', 'saved', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('hr_save_job: HR B không sửa JD của A', v_state, 'P0002');
+end $$;
+reset role;
+-- Seeker không tạo được JD
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+do $$
+declare v_state text;
+begin
+  perform api.hr_save_job(null, 'JD seeker', null, null, null, null, null, null, null, null,
+                          'draft', '[]'::jsonb);
+  insert into results values ('hr_save_job: seeker bị chặn', 'saved', '42501');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('hr_save_job: seeker bị chặn', v_state, '42501');
+end $$;
+reset role;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 
