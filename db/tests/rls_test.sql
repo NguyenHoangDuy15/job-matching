@@ -1539,6 +1539,72 @@ exception when insufficient_privilege then
 end $$;
 reset role;
 
+-- (S6-H01, migration 0028) Kỹ năng theo tuần: ví dụ DoD Python 28,0% → 30,0%.
+-- Tuần tính theo giờ Việt Nam như backfill_skill_weekly. Nhóm nghề riêng 9 để không lẫn số của các test khác; dữ liệu test xóa ở cuối khối.
+--   Tuần trước: 50 tin mở (10 tin không Python đóng giữa tuần trước), 14 tin có Python → 14/50 = 28,0%.
+--   Tuần này : 40 tin còn mở + 10 tin mới (1 có Python, 1 có Airflow)  → 15/50 = 30,0%, ΔShare +0,0200.
+--   Airflow chỉ có ở tin mới: tuần trước Volume 0 → ΔShare = 1/50 (không phải null).
+--   Một tin bị gộp (duplicate_of) có Python, mở cả hai tuần: không được đếm.
+insert into ref.job_families (id, name) values (9, 'Test S6-H01') on conflict (id) do nothing;
+insert into core.jobs (title, title_norm, company_id, job_family_id, apply_url, first_seen_at, status, closed_at, close_reason)
+select 'S6-H01 tin ' || g, 's6-h01 tin ' || g, 1, 9, 'https://example.com/s6h01/' || g,
+       date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh') - interval '7 days',
+       case when g between 41 and 50 then 'closed'::core.job_status else 'open'::core.job_status end,
+       case when g between 41 and 50 then date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh') - interval '4 days' end,
+       case when g between 41 and 50 then 'gone' end
+  from generate_series(1, 50) g;
+insert into core.jobs (title, title_norm, company_id, job_family_id, apply_url, first_seen_at)
+select 'S6-H01 tin moi ' || g, 's6-h01 tin moi ' || g, 1, 9, 'https://example.com/s6h01/moi/' || g,
+       date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh') + interval '1 day'
+  from generate_series(1, 10) g;
+insert into core.jobs (title, title_norm, company_id, job_family_id, apply_url, first_seen_at, duplicate_of)
+select 'S6-H01 tin trung', 's6-h01 tin trung', 1, 9, 'https://example.com/s6h01/trung',
+       date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh') - interval '7 days', min(id)
+  from core.jobs where title like 'S6-H01 tin %';
+insert into core.job_skills (job_id, skill_id, level)
+select j.id, (select id from ref.skills where slug = 'python'), 'required'
+  from core.jobs j
+ where j.title in (select 'S6-H01 tin ' || g from generate_series(1, 14) g)
+    or j.title in ('S6-H01 tin moi 1', 'S6-H01 tin trung');
+insert into core.job_skills (job_id, skill_id, level)
+select j.id, (select id from ref.skills where slug = 'airflow'), 'required'
+  from core.jobs j where j.title = 'S6-H01 tin moi 2';
+select mart.backfill_skill_weekly(2);
+insert into results select 'skill_weekly tuần trước: Python 14/50 = 28,0%',
+  n_open || '|' || volume || '|' || share, '50|14|0.2800'
+  from mart.skill_weekly
+ where week_start = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')::date - 7 and job_family_id = 9
+   and skill_id = (select id from ref.skills where slug = 'python');
+insert into results select 'skill_weekly tuần này: Python 15/50 = 30,0%, ΔShare +0,0200 (bỏ tin bị gộp)',
+  n_open || '|' || volume || '|' || share || '|' || delta_share, '50|15|0.3000|0.0200'
+  from mart.skill_weekly
+ where week_start = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')::date and job_family_id = 9
+   and skill_id = (select id from ref.skills where slug = 'python');
+insert into results select 'skill_weekly: kỹ năng tuần trước Volume 0 → ΔShare = Share tuần này',
+  coalesce(delta_share::text, 'null'), '0.0200'
+  from mart.skill_weekly
+ where week_start = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')::date and job_family_id = 9
+   and skill_id = (select id from ref.skills where slug = 'airflow');
+insert into results select 'skill_weekly: V < 10 → nhãn insufficient', trend_label, 'insufficient'
+  from mart.skill_weekly
+ where week_start = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')::date and job_family_id = 9
+   and skill_id = (select id from ref.skills where slug = 'airflow');
+set role anon;
+insert into results select 'anon đọc api.v_skill_weekly (số liệu công khai)', share::text, '0.3000'
+  from api.v_skill_weekly
+ where week_start = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')::date and job_family_id = 9 and skill_id = 'python';
+do $ begin
+  perform mart.backfill_skill_weekly(1);
+  insert into results values ('anon không chạy được backfill_skill_weekly', 'chạy được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('anon không chạy được backfill_skill_weekly', 'bị chặn', 'bị chặn');
+end $;
+reset role;
+delete from core.job_skills where job_id in (select id from core.jobs where title like 'S6-H01 tin%');
+delete from core.jobs where title like 'S6-H01 tin%' and duplicate_of is not null;
+delete from core.jobs where title like 'S6-H01 tin%';
+delete from mart.skill_weekly where job_family_id = 9;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 
