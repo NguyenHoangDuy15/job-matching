@@ -266,16 +266,19 @@ def _warn(code: str, **kw) -> dict:
 
 
 def warnings_for(jd: PreparedJd | None, scored: ScoredJob | None, cv_confirmed: bool) -> list:
-    """Cảnh báo cho trang kết quả (wireframe S4-H08 màn 2)."""
+    """Cảnh báo cho trang kết quả (wireframe S4-H08 màn 2). Số kỹ năng lấy từ JD dán / file, hoặc
+    từ tin trong kho khi chọn tin (S5-D05: tin không có kỹ năng cũng phải báo "Không đủ thông tin
+    kỹ năng", AC US-20)."""
     out = []
-    if jd is not None:
-        n = len(jd.skills)
+    skills = jd.skills if jd is not None else (scored.job.skills if scored is not None else None)
+    if skills is not None:
+        n = len(skills)
         if n == 0:
             out.append(_warn("no_skills"))
         elif n <= FEW_SKILLS:
             out.append(_warn("few_skills", n=n))
-        if jd.section_method == "fallback" and len(jd.text) < 600:
-            out.append(_warn("short_jd"))
+    if jd is not None and jd.section_method == "fallback" and len(jd.text) < 600:
+        out.append(_warn("short_jd"))
     if scored is not None:
         miss = [c for c, v in scored.combined.components.items() if v is None]
         if miss:
