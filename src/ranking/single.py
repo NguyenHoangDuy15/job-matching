@@ -41,6 +41,13 @@ _YEARS = [  # (mẫu, nhóm số) — lấy số NHỎ NHẤT của khoảng "2�
         r"\s*(\d+(?:[.,]\d+)?))?\s*(?:năm|years?|yrs?)\b",
         re.IGNORECASE,
     ),  # fmt: skip
+    # "at least 2 years as a mobile developer", "3+ năm ở vị trí tương đương" (S5-D06): không có
+    # chữ "kinh nghiệm / experience" nhưng nói rõ số năm làm một vai trò
+    re.compile(
+        r"(?:at least|minimum(?: of)?|ít nhất|tối thiểu)?\s*(\d+(?:[.,]\d+)?)\s*(?:\+|\s*[-–~]\s*"
+        r"(\d+(?:[.,]\d+)?))?\s*(?:năm|years?)\s+(?:as an?|as|in the role of|ở vị trí)\s",
+        re.IGNORECASE,
+    ),  # fmt: skip
 ]
 _NO_EXP = re.compile(
     r"không (?:yêu cầu|cần) kinh nghiệm|chưa có kinh nghiệm|no experience (?:required|needed)"
