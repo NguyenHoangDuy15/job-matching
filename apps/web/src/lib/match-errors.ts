@@ -5,6 +5,9 @@ export type MatchErrorCode =
   | "unauthorized"
   | "cv_not_found"
   | "cv_not_parsed"
+  | "job_not_found"
+  | "jd_invalid"
+  | "file_too_large"
   | "bad_request"
   | "rate_limited"
   | "supabase_error"
@@ -51,6 +54,21 @@ const ERRORS: Record<MatchErrorCode, Omit<MatchError, "code">> = {
     message: "Hệ thống đang đọc CV này, hãy đợi một lát rồi thử lại.",
     retry: true,
     action: PROFILE,
+  },
+  job_not_found: {
+    title: "Không tìm thấy tin",
+    message: "Tin này không còn trên hệ thống. Hãy chọn tin khác, hoặc dán nội dung JD để chấm.",
+    retry: false,
+  },
+  jd_invalid: {
+    title: "Chưa đọc được JD",
+    message: "Nội dung JD gửi lên không hợp lệ. Hãy kiểm tra lại rồi chấm lại.",
+    retry: false,
+  },
+  file_too_large: {
+    title: "File JD quá lớn",
+    message: "File JD vượt quá 5 MB. Hãy chọn file nhỏ hơn hoặc dán nội dung JD.",
+    retry: false,
   },
   bad_request: {
     title: "Lựa chọn không hợp lệ",
@@ -111,6 +129,24 @@ export function matchErrorFromHttp(status: number, body: unknown): MatchError {
   if (status === 503) return matchError(code === "matcher_not_configured" ? "matcher_not_configured" : "engine_warming");
   if (status === 502) return matchError("supabase_error");
   return matchError("unknown");
+}
+
+/**
+ * Lỗi của POST /match/single-jd (docs/api/match-single-jd.md, S5-H04). Dùng chung bảng lỗi với Top N;
+ * lỗi do JD / file (400, 422) lấy câu tiếng Việt API gửi trong `message_vi` vì API biết rõ lý do
+ * (JD quá ngắn, file scan cần OCR, file có mật khẩu…).
+ */
+export function singleMatchErrorFromHttp(status: number, body: unknown): MatchError {
+  const b = body && typeof body === "object" ? (body as { error?: unknown; message_vi?: unknown }) : {};
+  const code = typeof b.error === "string" ? b.error : "";
+  const vi = typeof b.message_vi === "string" && b.message_vi.trim() ? b.message_vi : null;
+  if (status === 404 && code === "job_not_found") return matchError("job_not_found");
+  if (status === 413) return matchError("file_too_large");
+  if (status === 400 || status === 422) {
+    const base = matchError("jd_invalid");
+    return vi ? { ...base, message: vi } : base;
+  }
+  return matchErrorFromHttp(status, body);
 }
 
 /**

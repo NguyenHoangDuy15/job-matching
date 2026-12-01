@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { JdReport } from "@/components/match-jd/jd-report";
 import { SkillGapTable } from "@/components/match-jd/skill-gap-table";
+import { browserAuth, MatchErrorBox } from "@/components/match/match-results";
 import type { CvOption } from "@/components/match/match-filters";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { checkCvFile, CV_ACCEPT, CV_HEAD_BYTES, formatBytes } from "@/lib/cv-file";
@@ -22,6 +22,7 @@ import {
   type JdInput,
   type JdTab,
 } from "@/lib/match-jd";
+import { SLOW_HINT_MS, type Simulation } from "@/lib/match-errors";
 import { fetchSingleMatch, type SingleOutcome } from "@/lib/match-single-source";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,8 @@ type FileState = { file: File; error: null } | { file: File | null; error: strin
 /**
  * Form 3 cách nhập JD + chọn CV (S5-H01 · wireframe_match_jd màn 1).
  * Đổi tab / tin / CV chỉ ghi lại URL bằng history.replaceState (không điều hướng) để không mất chữ đang dán.
- * Bấm Chấm: kiểm dữ liệu rồi chấm (S5-H02 dữ liệu mẫu, S5-H04 API thật), báo cáo hiện ngay dưới form.
+ * Bấm Chấm: kiểm dữ liệu rồi gọi POST /match/single-jd (S5-H04), báo cáo hiện ngay dưới form;
+ * lỗi dùng chung khung Thử lại của Việc phù hợp (MatchErrorBox).
  */
 export function JdForm({
   initialTab,
@@ -46,6 +48,7 @@ export function JdForm({
   savedPicks,
   recentPicks,
   savedIds,
+  simulate,
 }: {
   initialTab: JdTab;
   initialJob: PickJob | null;
@@ -56,6 +59,8 @@ export function JdForm({
   recentPicks: PickJob[];
   /** public_id các tin đã lưu, để nút Lưu trong báo cáo hiện đúng trạng thái. */
   savedIds: string[];
+  /** Giả lập lỗi ở lần chấm đầu (?gia-lap=503…, S4-H03); bấm Thử lại thì chấm thật. */
+  simulate: Simulation | null;
 }) {
   const [tab, setTab] = useState<JdTab>(initialTab);
   const [job, setJob] = useState<PickJob | null>(initialJob);
@@ -64,9 +69,11 @@ export function JdForm({
   const [cvId, setCvId] = useState(initialCvId);
   const [showErrors, setShowErrors] = useState(false);
   const [run, setRun] = useState<
-    { status: "loading" } | { status: "done"; outcome: SingleOutcome; cvLabel: string } | null
+    { status: "loading"; slow: boolean } | { status: "done"; outcome: SingleOutcome; cvLabel: string; attempt: number } | null
   >(null);
   const runCtrl = useRef<AbortController | null>(null);
+  const attempts = useRef(0);
+  const lastRun = useRef<{ cvId: string; input: JdInput; cvConfirmed: boolean; cvLabel: string } | null>(null);
   const cvSelect = useRef<HTMLSelectElement>(null);
   const reportRef = useRef<HTMLDivElement>(null);
   const baseId = useId();
@@ -104,21 +111,37 @@ export function JdForm({
 
   useEffect(() => () => runCtrl.current?.abort(), []);
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
     setShowErrors(true);
     if (!input || !cv) return;
+    lastRun.current = { cvId: cv.id, input, cvConfirmed: cv.confirmed, cvLabel: `${cv.isPrimary ? "★ " : ""}${cv.label}` };
+    void score();
+  }
+
+  /** Chấm với lựa chọn đã gửi gần nhất (dùng cho cả Thử lại). Quá SLOW_HINT_MS thì báo máy chủ có thể đang khởi động. */
+  async function score() {
+    const job = lastRun.current;
+    if (!job) return;
     runCtrl.current?.abort();
     const ctrl = new AbortController();
     runCtrl.current = ctrl;
-    const cvLabel = `${cv.isPrimary ? "★ " : ""}${cv.label}`;
-    setRun({ status: "loading" });
+    const attempt = attempts.current++;
+    setRun({ status: "loading", slow: false });
     requestAnimationFrame(() => reportRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    const slowTimer = setTimeout(() => !ctrl.signal.aborted && setRun({ status: "loading", slow: true }), SLOW_HINT_MS);
     try {
-      const outcome = await fetchSingleMatch(cv.id, input, { signal: ctrl.signal, cvConfirmed: cv.confirmed });
-      if (!ctrl.signal.aborted) setRun({ status: "done", outcome, cvLabel });
+      const outcome = await fetchSingleMatch(job.cvId, job.input, {
+        signal: ctrl.signal,
+        cvConfirmed: job.cvConfirmed,
+        simulate: attempt === 0 ? simulate : null,
+        auth: browserAuth(),
+      });
+      if (!ctrl.signal.aborted) setRun({ status: "done", outcome, cvLabel: job.cvLabel, attempt });
     } catch {
       // bị hủy vì người dùng đổi lựa chọn: không hiện gì
+    } finally {
+      clearTimeout(slowTimer);
     }
   }
 
@@ -223,8 +246,8 @@ export function JdForm({
             )}
           </p>
           <div className="grid gap-1">
-            <Button type="submit" className="h-9 w-fit" disabled={showErrors && !input}>
-              Chấm độ khớp
+            <Button type="submit" className="h-9 w-fit" disabled={(showErrors && !input) || run?.status === "loading"}>
+              {run?.status === "loading" ? "Đang chấm…" : "Chấm độ khớp"}
             </Button>
             {!input && <p className="text-xs text-muted-foreground">{missingHint(tab)}</p>}
           </div>
@@ -237,7 +260,7 @@ export function JdForm({
       </form>
 
       <div ref={reportRef} className="scroll-mt-4">
-        {run?.status === "loading" && <ReportLoading />}
+        {run?.status === "loading" && <ReportLoading slow={run.slow} />}
         {run?.status === "done" &&
           (run.outcome.ok ? (
             <div className="grid gap-4">
@@ -257,22 +280,24 @@ export function JdForm({
               <SkillGapTable gap={run.outcome.data.gap} cvId={run.outcome.data.cv_id} />
             </div>
           ) : (
-            <Alert variant="destructive">
-              <AlertTitle>{run.outcome.error.title}</AlertTitle>
-              <AlertDescription>{run.outcome.error.message}</AlertDescription>
-            </Alert>
+            <MatchErrorBox key={run.attempt} error={run.outcome.error} onRetry={() => void score()} />
           ))}
       </div>
     </div>
   );
 }
 
-/** Đang chấm: các bước như wireframe màn 4 (trạng thái đầy đủ ở S5-H04). */
-function ReportLoading() {
+/** Đang chấm: các bước như wireframe màn 4; quá 5 giây báo máy chủ có thể đang khởi động. */
+function ReportLoading({ slow }: { slow: boolean }) {
   return (
     <div aria-busy="true" className="grid gap-3 rounded-lg border p-4">
       <p role="status" className="text-sm text-muted-foreground">
         Đang chấm: đọc JD → trích kỹ năng → chấm điểm → so kỹ năng…
+        {slow && (
+          <b className="block font-medium text-foreground">
+            Lâu hơn bình thường: máy chủ có thể đang khởi động, hoặc JD lạ cần đọc kỹ hơn. Lần đầu có thể mất tới 1 phút.
+          </b>
+        )}
       </p>
       <div className="grid gap-4 md:grid-cols-[7rem_minmax(0,1fr)]">
         <div className="h-16 animate-pulse rounded bg-muted" />
