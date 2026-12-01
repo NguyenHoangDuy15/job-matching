@@ -19,6 +19,7 @@ export const metadata: Metadata = { title: "Chấm độ khớp" };
 // S5-H01 · US-20 · docs/ui/wireframe_match_jd.png (màn 1). Chỉ người tìm việc (proxy chặn vai trò khác).
 // /cham-do-khop?tin=<public_id>&cv=<uuid>&cach=tin|van-ban|tep
 // Dữ liệu: api.v_my_cvs, api.v_job_detail (tin trên URL), api.v_my_saved_jobs, api.v_my_match_history (gợi ý nhanh).
+// S5-H02: báo cáo điểm hiện ngay dưới form (components/match-jd/jd-report.tsx).
 
 const TITLE = "Chấm độ khớp CV với một tin tuyển dụng";
 
@@ -60,7 +61,7 @@ export default async function MatchJdPage({ searchParams }: PageProps<"/cham-do-
   const params = parseJdParams(await searchParams);
   const api = (await createClient()).schema("api");
 
-  const [cvs, job, saved, history] = await Promise.all([
+  const [cvs, job, saved, history, savedAll] = await Promise.all([
     api
       .from("v_my_cvs")
       .select("id, mime, original_name, parse_status, is_primary, created_at, profile_confirmed_at")
@@ -85,6 +86,8 @@ export default async function MatchJdPage({ searchParams }: PageProps<"/cham-do-
       .order("created_at", { ascending: false })
       .limit(1)
       .returns<HistoryResults[]>(),
+    // Mọi tin đã lưu (kể cả đã đóng) để nút Lưu trong báo cáo hiện đúng trạng thái (S5-H02).
+    api.from("v_my_saved_jobs").select("public_id").returns<{ public_id: string }[]>(),
   ]);
 
   if (cvs.error) {
@@ -156,6 +159,7 @@ export default async function MatchJdPage({ searchParams }: PageProps<"/cham-do-
         initialCvId={cv.id}
         savedPicks={savedPicks}
         recentPicks={recentPicks}
+        savedIds={savedAll.error ? [] : (savedAll.data ?? []).map((s) => s.public_id)}
       />
     </PageShell>
   );

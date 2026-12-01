@@ -167,7 +167,17 @@ function ComponentBars({ result: r }: { result: MatchResult }) {
   );
 }
 
-function ScoreBox({ result: r }: { result: MatchResult }) {
+/**
+ * Điểm H + popover "Điểm tính thế nào?". Dùng chung cho thẻ Việc phù hợp và báo cáo Chấm độ khớp (S5-H02):
+ * cùng công thức nên cùng một cách giải thích. `rank` chỉ có ở Top N; `className` để đổi bố cục.
+ */
+export function ScoreBox({
+  result: r,
+  className,
+}: {
+  result: Pick<MatchResult, "score" | "components" | "weights_used"> & { rank?: number };
+  className?: string;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const popId = useId();
@@ -179,9 +189,12 @@ function ScoreBox({ result: r }: { result: MatchResult }) {
   return (
     <div
       ref={box}
-      className="relative flex items-baseline gap-2 sm:row-span-3 sm:grid sm:content-start sm:justify-items-center sm:gap-0 sm:border-r sm:pr-4"
+      className={cn(
+        "relative flex items-baseline gap-2 sm:row-span-3 sm:grid sm:content-start sm:justify-items-center sm:gap-0 sm:border-r sm:pr-4",
+        className,
+      )}
     >
-      <span className="text-xs text-muted-foreground">#{r.rank}</span>
+      {r.rank != null && <span className="text-xs text-muted-foreground">#{r.rank}</span>}
       <span className="text-3xl font-bold tabular-nums">{numberVi(r.score, 1)}</span>
       <span className="text-xs text-muted-foreground">/ 100</span>
       <button
