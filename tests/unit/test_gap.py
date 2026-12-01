@@ -93,6 +93,25 @@ def test_market_share_in_family_with_fallback():
     assert MarketIndex().lookup(1, "java") is None  # DB chưa chạy 0025
 
 
+def test_flat_groups_for_web_s5_h03():
+    """Web S5-H03 (lib/skill-gap.ts) đọc gap.missing / weak / strong, snippet là chuỗi,
+    market_share là số 0–1, market_family = tên nhóm nghề (null = mọi nhóm nghề)."""
+    g = _gap(family=1)
+    assert [r["skill_id"] for r in g["missing"]] == ["kafka", "aws"]
+    assert [r["skill_id"] for r in g["weak"]] == ["docker", "hibernate"]
+    kafka, java = g["missing"][0], g["strong"][0]
+    assert set(kafka) == {"skill_id", "skill", "level", "jd_snippet", "cv_snippet", "cv_section",
+                          "market_share", "market_family"}  # fmt: skip
+    assert kafka["market_share"] == 0.31 and kafka["market_family"] == "Backend"
+    assert kafka["jd_snippet"].startswith("Xây dựng") and kafka["cv_snippet"] is None
+    assert java["cv_section"] == "experience" and "Java 17" in java["cv_snippet"]
+    assert java["relation"] == "exact" and java["evidence"] == "strong"
+    assert g["weak"][1]["via"] == "Spring"  # tên kỹ năng CV, web hiện "qua Spring"
+    mobile = _gap(family=4)  # 12 tin < 20: số của mọi nhóm nghề
+    assert mobile["strong"][0]["market_family"] is None
+    json.dumps(g, ensure_ascii=False)  # lưu được vào app.match_results.gap
+
+
 def test_actions_per_group():
     items = {it["skill_id"]: it for it in _gap()["items"]}
     assert "Thêm vào Hồ sơ CV" in items["kafka"]["action"]
