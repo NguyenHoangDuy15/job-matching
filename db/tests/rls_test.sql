@@ -1794,6 +1794,71 @@ exception when others then
 end $$;
 reset role;
 
+-- Test nhóm 12 (S5-T06, US-22): kiểm tra bổ sung cô lập HR A / HR B, api.v_hr_my_jobs và đặc quyền tối thiểu của admin
+-- HR công ty A: chỉ thấy JD công ty A trên api.v_hr_my_jobs
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+insert into results select 'S5-T06 v_hr_my_jobs: hrA chỉ thấy JD của công ty A',
+  (count(*) >= 2 and bool_and(org_id = '10000000-0000-0000-0000-00000000000a'))::text, 'true'
+  from api.v_hr_my_jobs;
+reset role;
+
+-- HR công ty B: cô lập hoàn toàn với dữ liệu công ty A (v_hr_my_jobs, organizations, storage, job_skills, delete JD)
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000c","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000b"}';
+insert into results select 'S5-T06 v_hr_my_jobs: hrB chỉ thấy JD của công ty B',
+  (count(*) >= 2 and bool_and(org_id = '10000000-0000-0000-0000-00000000000b'))::text, 'true'
+  from api.v_hr_my_jobs;
+insert into results select 'S5-T06 hrB: chỉ thấy organization của mình',
+  count(*)::text || '/' || bool_and(id = '10000000-0000-0000-0000-00000000000b')::text, '1/true'
+  from app.organizations;
+insert into results select 'S5-T06 hrB: không thấy file CV ứng viên của công ty A',
+  count(*)::text, '0'
+  from storage.objects where name like 'o/10000000-0000-0000-0000-00000000000a/%';
+insert into results select 'S5-T06 hrB: không thấy kỹ năng JD của công ty A',
+  count(*)::text, '0'
+  from core.job_skills where job_id = 3;
+do $$
+declare
+  v_rows integer;
+begin
+  delete from core.jobs where org_id = '10000000-0000-0000-0000-00000000000a';
+  get diagnostics v_rows = row_count;
+  insert into results values ('S5-T06 hrB: không xóa được JD của công ty A', v_rows::text, '0');
+exception when insufficient_privilege then
+  insert into results values ('S5-T06 hrB: không xóa được JD của công ty A', '0', '0');
+end $$;
+reset role;
+
+-- Seeker và Anon không xem được api.v_hr_my_jobs
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+insert into results select 'S5-T06 v_hr_my_jobs: seeker nhận 0 dòng',
+  count(*)::text, '0'
+  from api.v_hr_my_jobs;
+reset role;
+
+set role anon;
+set request.jwt.claims = '{}';
+do $$ begin
+  perform 1 from api.v_hr_my_jobs;
+  insert into results values ('S5-T06 v_hr_my_jobs: anon không có quyền', 'đọc được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('S5-T06 v_hr_my_jobs: anon không có quyền', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
+-- Admin: đặc quyền tối thiểu — không đọc được file CV trong Storage và kỹ năng CV
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000d","user_role":"admin","account_status":"active"}';
+insert into results select 'S5-T06 admin: không đọc được file CV trong storage.objects',
+  count(*)::text, '0'
+  from storage.objects;
+insert into results select 'S5-T06 admin: không đọc được app.cv_skills',
+  count(*)::text, '0'
+  from app.cv_skills;
+reset role;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 
