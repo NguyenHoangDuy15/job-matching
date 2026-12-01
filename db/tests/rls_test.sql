@@ -1500,6 +1500,45 @@ exception when insufficient_privilege then
 end $$;
 reset role;
 
+-- Test nhóm 10 (S5-D04, migration 0026): matcher_ro ghi cache / chi phí LLM, không hơn
+set role matcher_ro;
+do $$ begin
+  insert into ops.llm_cache (content_hash, purpose, model, response_json)
+  values (sha256('jd test'::bytea), 'jd_extract', 'gemini-test', '[]'::jsonb)
+  on conflict do nothing;
+  perform 1 from ops.llm_cache where purpose = 'jd_extract';
+  insert into results values ('matcher_ro ghi + đọc ops.llm_cache (jd_extract)', 'được', 'được');
+exception when insufficient_privilege then
+  insert into results values ('matcher_ro ghi + đọc ops.llm_cache (jd_extract)', 'bị chặn', 'được');
+end $$;
+do $$ begin
+  insert into ops.llm_cache (content_hash, purpose, model, response_json)
+  values (sha256('cv test'::bytea), 'cv_extract', 'gemini-test', '[]'::jsonb);
+  insert into results values ('matcher_ro không ghi cache purpose khác', 'ghi được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('matcher_ro không ghi cache purpose khác', 'bị chặn', 'bị chặn');
+end $$;
+do $$ begin
+  insert into ops.llm_usage (purpose, model, input_tokens, output_tokens, cost_usd, cache_hit)
+  values ('jd_extract', 'gemini-test', 300, 150, 0.0005, false);
+  insert into results values ('matcher_ro ghi ops.llm_usage', 'được', 'được');
+exception when insufficient_privilege then
+  insert into results values ('matcher_ro ghi ops.llm_usage', 'bị chặn', 'được');
+end $$;
+do $$ begin
+  perform count(*) from ops.llm_usage;
+  insert into results values ('matcher_ro không đọc ops.llm_usage', 'đọc được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('matcher_ro không đọc ops.llm_usage', 'bị chặn', 'bị chặn');
+end $$;
+do $$ begin
+  perform 1 from app.cvs limit 1;
+  insert into results values ('matcher_ro (sau 0026) vẫn không đọc app.cvs', 'đọc được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('matcher_ro (sau 0026) vẫn không đọc app.cvs', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 

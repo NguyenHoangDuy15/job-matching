@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     match_rate_limit_per_minute: int = 20
     # S4-T04: role api_metrics_writer (migration 0019). Trống = không ghi số đo độ trễ.
     metrics_database_url: str = ""
+    llm_api_key: str = ""  # Gemini, Tầng 3 gắn kỹ năng (S5-D04); trống = phễu dừng ở Tầng 2
 
     @property
     def jwks_url(self) -> str:

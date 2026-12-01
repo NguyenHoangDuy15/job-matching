@@ -59,7 +59,7 @@ def _parse(request: Request, src: dict, settings: Settings) -> tuple[dict, dict]
     else:
         text = src["jd_text"]
     state = request.app.state
-    lab = labeler(state)
+    lab = labeler(state, settings)
     tax = _taxonomy(SKILLS_YAML, load_taxonomy)
     t = time.perf_counter()
     try:

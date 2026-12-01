@@ -43,14 +43,21 @@ def file_text(data: bytes, filename: str) -> str:
     return res.text
 
 
-def labeler(state):
-    """SkillLabeler dùng chung (cùng bộ gắn nhãn khi crawl), nạp một lần."""
+def labeler(state, settings: Settings | None = None):
+    """SkillLabeler dùng chung (cùng bộ gắn nhãn khi crawl), nạp một lần. Có LLM_API_KEY thì gắn
+    Tầng 3 (S5-D04, chế độ api: model nhanh, hết giờ 6 giây); cache / chi phí ghi qua matcher_ro."""
     with _LOCK:
         lab = getattr(state, "single_labeler", None)
         if lab is None:
             from skillkit.levels.pipeline import SkillLabeler
 
-            lab = state.single_labeler = SkillLabeler.default()
+            lab = SkillLabeler.default()
+            if settings is not None and settings.llm_api_key:
+                from skillkit.llm.gateway import from_env
+
+                lab.tier3 = from_env(lab.taxonomy, "api", api_key=settings.llm_api_key,
+                                     conninfo=settings.matcher_database_url or None)  # fmt: skip
+            state.single_labeler = lab
         return lab
 
 

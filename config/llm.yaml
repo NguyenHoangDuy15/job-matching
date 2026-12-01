@@ -1,0 +1,41 @@
+# Tầng 3 của phễu gắn kỹ năng (S5-D04, EN-05): gọi LLM khi Tầng 1 (từ điển) + Tầng 2 (mức bắt
+# buộc/ưu tiên) bắt được < min_skills kỹ năng bắt buộc/ưu tiên. Khóa: biến môi trường LLM_API_KEY
+# (.env ở máy, Environment trên Render, secret trên GitHub) — không bao giờ ghi vào file này.
+#
+# Backlog ghi "Gemini 2.5 Flash-Lite", nhưng từ 01/12/2026 model này chỉ mở cho project đã dùng
+# dòng 2.5; Google khuyên project mới dùng 3.5 Flash-Lite. Đo 01/12: 3.5 Flash-Lite 1,5 giây,
+# 4 Hydrogen 23,8 giây (có thinking) và hay báo 503 → Flash-Lite là model chính.
+# skill_id: Gemini từ chối enum > ~120 giá trị (từ điển có 381 slug) → danh sách slug nằm trong prompt,
+# hậu kiểm bỏ slug ngoài từ điển (skillkit/llm/gateway.py, ENUM_MAX).
+
+provider: gemini
+endpoint: https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent
+prompt_version: tier3-v2 # đổi prompt / schema → đổi chuỗi này để không dùng lại cache cũ
+min_skills: 3 # Tầng 1+2 bắt ít hơn số này (bắt buộc + ưu tiên) thì gọi Tầng 3
+max_skills: 15 # LLM trả tối đa
+max_input_chars: 6000 # cắt JD dài (phần đầu: tiêu đề, mô tả, yêu cầu)
+confidence: 0.6 # độ tin cậy ghi cho kỹ năng LLM thêm
+
+# API (/jd/parse, /match/single-jd): người dùng đang chờ, AC ≤ 10 giây → chỉ model nhanh.
+api:
+  models: [gemini-3.5-flash-lite]
+  timeout_s: 6
+# Chạy nền sau crawl: không ai chờ → có model dự phòng; giới hạn số lượt gọi mỗi lượt crawl để
+# không vượt quota gói miễn phí (tin cũ đã có cache SHA-256 thì không tính).
+batch:
+  models: [gemini-3.5-flash-lite, gemini-4-hydrogen]
+  timeout_s: 60
+  max_calls: 150
+  min_interval_s: 4 # ≤ 15 lượt / phút; đo 01/12: gọi liên tục bị 429 vài lần / 35
+
+# Giá niêm yết gói TRẢ PHÍ, USD / 1 triệu token (aistudio.google.com/docs/pricing, đọc 01/12/2026).
+# Gói miễn phí thực trả 0: ops.llm_usage.cost_usd là chi phí ƯỚC TÍNH nếu bật billing.
+# Token "thinking" tính như token ra. null = chưa có giá công bố → ghi 0.
+prices:
+  gemini-3.5-flash-lite: {input: 0.30, output: 2.50}
+  gemini-3.1-flash-lite: {input: 0.25, output: 1.50}
+  gemini-4-hydrogen: null
+
+generation:
+  gemini-3.5-flash-lite: {temperature: 0}
+  gemini-4-hydrogen: {temperature: 0, thinkingConfig: {thinkingLevel: low}}

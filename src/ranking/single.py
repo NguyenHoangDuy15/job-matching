@@ -147,6 +147,7 @@ class PreparedJd:
     family_id: int | None = None  # None: không rõ nhóm nghề → so với mọi nhóm nghề
     labels: tuple = ()  # mọi JobSkill bộ gắn kỹ năng trả (cả "mentioned"), cho /jd/parse
     family_method: str = "other"
+    llm: dict = field(default_factory=dict)  # Tầng 3: status, model, added (S5-D04)
 
     def as_meta(self) -> JobMeta:
         return JobMeta(id=PASTE_ID, public_id=None, title=self.title, company=None,
@@ -167,7 +168,10 @@ def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
     title = guess_title(text)
     secs = split_text(text)
     cols = secs.columns()
-    rows = labeler.label_columns("paste", cols)
+    if hasattr(labeler, "label_columns_info"):  # phễu 3 tầng (S5-D04)
+        rows, llm = labeler.label_columns_info("paste", cols)
+    else:
+        rows, llm = labeler.label_columns("paste", cols), {"status": "off"}
     skills = tuple(
         (r.skill_id, _skill_name(tax, r.skill_id), r.level)
         for r in sorted(rows, key=lambda r: (r.level != "required", r.skill_id))
@@ -198,7 +202,7 @@ def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
         work_mode=work_mode, tokens=job_tokens(doc, analyzer), chunks=chunks,
         section_method=secs.method, evidence=evidence,
         family_id=None if fam_method == "other" else fam, labels=tuple(rows),
-        family_method=fam_method,
+        family_method=fam_method, llm=llm,
     )  # fmt: skip
 
 
