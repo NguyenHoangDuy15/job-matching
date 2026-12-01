@@ -15,6 +15,9 @@ title:
     - '\bkiem (thu|tra) phan mem\b'
     - '\bkiem thu\b'
     - '\bquality (assurance|control)\b'
+    - '\bsdet\b'                                    # Software Development Engineer in Test (S6-H04)
+    - '\b(engineer|developer) in test\b'
+    - '\bauto ?test\b'
   devops:
     - '\b(devops|devsecops|sre|site reliability|mlops)\b'
     - '\bcloud\b'
@@ -24,8 +27,14 @@ title:
     - '\bha tang\b'
     - '\b(it )?infrastructure\b'
     - '\bkubernetes\b'
+    - '\bit (support|helpdesk|help desk|operations|ops|application support)\b'   # S6-H04
+    - '\b(help ?desk|sysops|monitoring operator)\b'
+    - '\b(application|system|systems) operations?\b'
+    - '\bvan hanh (va phat trien )?he thong\b'
+    - '\bnetwork admin(istration|istrator)?\b'
+    - '\bquan tri (cntt|it)\b'
   fullstack:
-    - '\bfull ?-?stack\b'
+    - 'full ?-?stack\b'                             # không \b đầu: bắt cả "EngineerFullstack" dính chữ (S6-H04)
   data_ai:
     - '\bdata (engineer|analyst|scientist|analytics|architect|warehouse|platform)\b'
     - '\b(big data|phan tich du lieu|(ky|ki) su du lieu|chuyen vien du lieu|khoa hoc du lieu|kho du lieu)\b'
@@ -33,6 +42,11 @@ title:
     - '\b(ai|ml) (engineer|developer|researcher|specialist)\b'
     - '\b(bi|power bi|business intelligence) (developer|engineer|analyst)\b'
     - '\bhead of data\b'
+    - '\bdata (science|governance)\b'              # S6-H04
+    - '\b(database administrator|dba)\b'
+    - '\b(ai automation|head of ai)\b'
+    - '\bbusiness intelligence\b'
+    - '\bbi (lead|leader)\b'
   mobile:
     - '\b(mobile|ios|android|flutter|react native|kotlin|swift)\b'
   frontend:
@@ -46,6 +60,7 @@ title:
 # Tiêu đề chung chung về lập trình: xét kỹ năng bắt buộc của tin
 generic_dev:
   - '\b(developer|lap trinh vien|lap trinh|(ky|ki) su phan mem|phat trien phan mem|software (engineer|developer)|programmer|tech(nical)? lead)\b'
+  - '\b(software development engineer|development (lead|engineer)|(ky|ki) thuat phan mem)\b'   # S6-H04
 
 # Kỹ năng (slug ref.skills) bỏ phiếu cho nhóm khi tiêu đề chung chung. Nhiều phiếu nhất thắng;
 # hòa giữa frontend và backend → fullstack.
