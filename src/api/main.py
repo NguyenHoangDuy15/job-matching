@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from api.cv import router as cv_router
+from api.jd_parse import router as jd_parse_router
 from api.match import router as match_router
 from api.match_single import router as match_single_router
 from api.metrics import MetricsMiddleware, MetricsRecorder
@@ -33,6 +34,10 @@ async def lifespan(app: FastAPI):
         app.state.warm = app.state.pool.warm()
 
     threading.Thread(target=warm, daemon=True).start()  # không chặn cổng mở (Cloud Run/HF đợi)
+    from api.jd_input import warm as warm_jd
+
+    # S5-D03: bộ gắn kỹ năng nạp sẵn cho /jd/parse, /match/single-jd (lượt đầu không chờ)
+    threading.Thread(target=warm_jd, args=(app.state,), daemon=True).start()
     if not hasattr(app.state, "match_engine"):  # test có thể gắn sẵn kho tin giả
         setup_matcher(app, settings)
     if not hasattr(app.state, "metrics"):  # S4-T04; test gắn sẵn bộ ghi giả
@@ -79,6 +84,7 @@ app.add_middleware(MetricsMiddleware)  # thêm sau cùng = bọc ngoài cùng, �
 app.include_router(cv_router)
 app.include_router(match_router)
 app.include_router(match_single_router)
+app.include_router(jd_parse_router)
 
 
 @app.exception_handler(HTTPException)

@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
 import time
 import uuid
 from datetime import datetime
@@ -26,6 +25,11 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 
 from api.auth import User, current_user
+from api.jd_input import analyzer as _analyzer
+from api.jd_input import err as _err
+from api.jd_input import file_text as _file_text
+from api.jd_input import labeler as _labeler
+from api.jd_input import read_upload
 from api.match import (
     NOTE,
     _client,
@@ -41,7 +45,6 @@ from api.supabase import SupabaseError
 
 log = logging.getLogger("api.match_single")
 router = APIRouter()
-_LOCK = threading.Lock()
 
 
 class SingleJdJson(BaseModel):
@@ -50,29 +53,16 @@ class SingleJdJson(BaseModel):
     jd_text: str | None = None
 
 
-def _err(status: int, code: str, message_vi: str | None = None) -> HTTPException:
-    body = {"error": code}
-    if message_vi:
-        body["message_vi"] = message_vi
-    return HTTPException(status, body)
-
-
 async def _read_body(request: Request, settings: Settings) -> tuple[uuid.UUID, dict]:
     """→ (cv_id, {"job_public_id"} | {"jd_text"} | {"file": bytes, "filename"})."""
     ctype = request.headers.get("content-type", "")
     if ctype.startswith("multipart/form-data"):
         form = await request.form()
-        upload = form.get("file")
         try:
             cv_id = uuid.UUID(str(form.get("cv_id")))
         except ValueError:
             raise _err(400, "bad_input", "Thiếu hoặc sai cv_id.") from None
-        if upload is None or not hasattr(upload, "read"):
-            raise _err(400, "bad_input", "Chưa chọn file JD.")
-        data = await upload.read(settings.max_cv_bytes + 1)
-        if len(data) > settings.max_cv_bytes:
-            raise _err(413, "file_too_large", "File JD vượt quá 5 MB.")
-        return cv_id, {"file": data, "filename": upload.filename or "jd"}
+        return cv_id, await read_upload(form.get("file"), settings)
     try:
         body = SingleJdJson.model_validate(json.loads(await request.body() or b"{}"))
     except (ValueError, ValidationError):
@@ -83,41 +73,6 @@ async def _read_body(request: Request, settings: Settings) -> tuple[uuid.UUID, d
     if body.job_public_id:
         return body.cv_id, {"job_public_id": str(body.job_public_id)}
     return body.cv_id, {"jd_text": body.jd_text}
-
-
-def _file_text(data: bytes, filename: str) -> str:
-    from cvparser.extract import extract_document
-    from cvparser.extract.errors import MESSAGES_VI, ErrorCode
-
-    res = extract_document(data, filename=filename)
-    if res.status == "failed":
-        code = res.error.code
-        msg = MESSAGES_VI.get(ErrorCode(code), "Không đọc được file JD.")
-        msg = msg.replace("file CV", "file JD").replace("CV có vẻ", "File có vẻ")
-        status = 413 if code == "too_large" else 422
-        raise _err(status, code, msg)
-    return res.text
-
-
-def _labeler(state):
-    """SkillLabeler dùng chung (cùng bộ gắn nhãn khi crawl), nạp một lần."""
-    with _LOCK:
-        lab = getattr(state, "single_labeler", None)
-        if lab is None:
-            from skillkit.levels.pipeline import SkillLabeler
-
-            lab = state.single_labeler = SkillLabeler.default()
-        return lab
-
-
-def _analyzer(state):
-    with _LOCK:
-        a = getattr(state, "single_analyzer", None)
-        if a is None:
-            from retrieval.text import Analyzer
-
-            a = state.single_analyzer = Analyzer()
-        return a
 
 
 def _single(request: Request, cv_id: uuid.UUID, src: dict, user: User, settings: Settings):
