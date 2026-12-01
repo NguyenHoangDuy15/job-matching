@@ -1,0 +1,666 @@
+"""Worker xử lý lô CV ứng viên từ hàng đợi pgmq `cv_parse` (S6-T02, US-24).
+
+Luồng cho mỗi message `{batch_id, cv_id, file_sha256, pipeline_version}`:
+  1. `read_ct > 3` → đánh dấu `failed / retry_exhausted`, cập nhật batch, archive message.
+  2. Kiểm tra CV tồn tại, đúng tenant (`org_id`, `batch_id`, `storage_path`), không giả mạo.
+  3. Chuyển `parse_status = 'parsing'` và commit ngay để Realtime phát tín hiệu.
+  4. Tải file từ Supabase Storage (service_role), kiểm SHA-256 khớp với DB và message.
+  5. Chạy `cvparser.pipeline.parse_cv` (trích chữ → che PII → tách mục → kỹ năng)
+     + `embedding.chunker.cv_chunks` + `Embedder.embed`.
+  6. Một transaction cuối ghi `text_redacted`, `parsed_sections`, `app.cv_skills` (upsert),
+     thay toàn bộ `app.cv_chunks`, cập nhật trạng thái `app.cv_batches` và xóa message.
+
+Phân loại lỗi:
+  - Vĩnh viễn (`PERMANENT_ERRORS`): ghi `failed`, xóa message khỏi queue.
+  - Tạm thời (mạng Storage, `EmbedderError`, timeout, lỗi DB thoáng qua): đưa lại `queued`,
+    KHÔNG xóa message để pgmq phát lại sau visibility timeout.
+  - Không bao giờ ghi nội dung CV, PII, signed URL hay token vào log.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Any, Protocol
+from zoneinfo import ZoneInfo
+
+import httpx
+
+from cvparser.pipeline import parse_cv as default_parse_cv
+from embedding.chunker import Chunk, TokenCounter, cv_chunks
+from embedding.embedder import Embedder, EmbedderError
+
+log = logging.getLogger("batch.cv_worker")
+
+QUEUE_NAME = "cv_parse"
+CV_BUCKET = "cvs"
+MAX_READ_CT = 3
+DEFAULT_VT_SECONDS = 120
+DEFAULT_BATCH_SIZE = 5
+PIPELINE_VERSION = "cv-parser-v1"
+
+PERMANENT_ERRORS: frozenset[str] = frozenset(
+    {
+        "unsupported_type",
+        "corrupt_file",
+        "ocr_required",
+        "unreadable_text",
+        "encrypted",
+        "empty_file",
+        "file_too_large",
+        "hash_mismatch",
+        "file_not_found",
+        "tenant_mismatch",
+        "invalid_message",
+    }
+)
+
+_SUGGESTION_KEYS = ("skill_id", "name", "reason", "evidence", "highlight", "section")
+
+
+class StorageTemporaryError(RuntimeError):
+    """Lỗi mạng hoặc 5xx khi tải file từ Storage: để message retry sau visibility timeout."""
+
+
+class StorageNotFoundError(RuntimeError):
+    """File không tồn tại trên Storage (404): lỗi vĩnh viễn."""
+
+
+@dataclass(frozen=True)
+class QueueMessage:
+    msg_id: int
+    read_ct: int
+    payload: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class CvRecord:
+    cv_id: str
+    org_id: str | None
+    job_id: int | None
+    batch_id: str | None
+    storage_path: str
+    file_sha256: str
+    parse_status: str
+
+
+@dataclass(frozen=True)
+class WorkerConfig:
+    queue_name: str = QUEUE_NAME
+    vt_seconds: int = DEFAULT_VT_SECONDS
+    batch_size: int = DEFAULT_BATCH_SIZE
+    max_read_ct: int = MAX_READ_CT
+    timezone: str = "Asia/Ho_Chi_Minh"
+    workers: int = 1
+
+
+@dataclass
+class ProcessOutcome:
+    msg_id: int
+    cv_id: str | None
+    status: str  # "parsed" | "failed" | "archived" | "retry" | "skipped"
+    error_code: str | None = None
+    skills_count: int = 0
+    chunks_count: int = 0
+    elapsed_ms: float = 0.0
+
+
+@dataclass
+class RunSummary:
+    processed: int = 0
+    parsed: int = 0
+    failed: int = 0
+    archived: int = 0
+    retried: int = 0
+    skipped: int = 0
+    outcomes: list[ProcessOutcome] = field(default_factory=list)
+
+    def record(self, outcome: ProcessOutcome) -> None:
+        self.processed += 1
+        self.outcomes.append(outcome)
+        if outcome.status == "parsed":
+            self.parsed += 1
+        elif outcome.status == "failed":
+            self.failed += 1
+        elif outcome.status == "archived":
+            self.archived += 1
+        elif outcome.status == "retry":
+            self.retried += 1
+        else:
+            self.skipped += 1
+
+
+class StorageDownloader(Protocol):
+    def download(self, storage_path: str) -> bytes: ...
+
+
+class BatchStore(Protocol):
+    def read_messages(
+        self, queue_name: str, vt_seconds: int, batch_size: int
+    ) -> list[QueueMessage]: ...
+
+    def load_cv(self, cv_id: str) -> CvRecord | None: ...
+
+    def mark_parsing(self, cv_id: str) -> None: ...
+
+    def mark_queued(self, cv_id: str) -> None: ...
+
+    def delete_message(self, queue_name: str, msg_id: int) -> None: ...
+
+    def commit_parsed(
+        self,
+        *,
+        cv_id: str,
+        batch_id: str | None,
+        queue_name: str,
+        msg_id: int,
+        parsed: dict[str, Any],
+        chunks: list[Chunk],
+        vectors: list[list[float]],
+        embed_model: str,
+    ) -> int: ...
+
+    def commit_failed(
+        self,
+        *,
+        cv_id: str,
+        batch_id: str | None,
+        queue_name: str,
+        msg_id: int,
+        error_code: str,
+        archive: bool,
+    ) -> None: ...
+
+
+def effective_workers(requested: int, cpu_count: int | None = None) -> int:
+    """Số worker không vượt số vCPU và tối thiểu 1."""
+    cpus = cpu_count if cpu_count is not None else (os.cpu_count() or 1)
+    return max(1, min(requested, max(1, cpus)))
+
+
+def _vector_literal(v: list[float]) -> str:
+    return "[" + ",".join(f"{x:.6f}" for x in v) + "]"
+
+
+class SupabaseStorageDownloader:
+    """Tải file CV từ bucket private `cvs` bằng service_role key (chỉ chạy ở worker server)."""
+
+    def __init__(
+        self,
+        supabase_url: str,
+        service_role_key: str,
+        *,
+        bucket: str = CV_BUCKET,
+        timeout: float = 30.0,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self._bucket = bucket
+        self._http = httpx.Client(
+            base_url=supabase_url.rstrip("/"),
+            headers={
+                "Authorization": f"Bearer {service_role_key}",
+                "apikey": service_role_key,
+            },
+            timeout=timeout,
+            transport=transport,
+        )
+
+    def download(self, storage_path: str) -> bytes:
+        path = storage_path.lstrip("/")
+        try:
+            resp = self._http.get(f"/storage/v1/object/{self._bucket}/{path}")
+        except httpx.HTTPError as e:
+            raise StorageTemporaryError(type(e).__name__) from e
+
+        if resp.status_code in (400, 404):
+            raise StorageNotFoundError("file_not_found")
+        if resp.status_code >= 500 or resp.status_code in (408, 429):
+            raise StorageTemporaryError(f"http_{resp.status_code}")
+        if resp.status_code >= 400:
+            raise StorageTemporaryError(f"http_{resp.status_code}")
+        return resp.content
+
+    def close(self) -> None:
+        self._http.close()
+
+
+class PgBatchStore:
+    """Lưu trạng thái CV, kỹ năng, chunks và thao tác pgmq trực tiếp qua psycopg (DATABASE_URL)."""
+
+    def __init__(self, conn) -> None:
+        self._conn = conn
+
+    def read_messages(
+        self, queue_name: str, vt_seconds: int, batch_size: int
+    ) -> list[QueueMessage]:
+        rows = self._conn.execute(
+            "select msg_id, read_ct, message from pgmq.read(%s, %s, %s)",
+            (queue_name, vt_seconds, batch_size),
+        ).fetchall()
+        self._conn.commit()
+        out: list[QueueMessage] = []
+        for msg_id, read_ct, message in rows:
+            payload = json.loads(message) if isinstance(message, str) else (message or {})
+            out.append(QueueMessage(msg_id=int(msg_id), read_ct=int(read_ct), payload=payload))
+        return out
+
+    def load_cv(self, cv_id: str) -> CvRecord | None:
+        row = self._conn.execute(
+            "select id::text, org_id::text, job_id, batch_id::text, storage_path, "
+            "       encode(file_sha256, 'hex'), parse_status "
+            "  from app.cvs where id = %s::uuid",
+            (cv_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return CvRecord(
+            cv_id=row[0],
+            org_id=row[1],
+            job_id=int(row[2]) if row[2] is not None else None,
+            batch_id=row[3],
+            storage_path=row[4],
+            file_sha256=(row[5] or "").lower(),
+            parse_status=row[6],
+        )
+
+    def mark_parsing(self, cv_id: str) -> None:
+        self._conn.execute(
+            "update app.cvs set parse_status = 'parsing', parse_error = null, "
+            "       parse_started_at = now() "
+            " where id = %s::uuid",
+            (cv_id,),
+        )
+        self._conn.commit()
+
+    def mark_queued(self, cv_id: str) -> None:
+        self._conn.execute(
+            "update app.cvs set parse_status = 'queued' "
+            " where id = %s::uuid and parse_status = 'parsing'",
+            (cv_id,),
+        )
+        self._conn.commit()
+
+    def delete_message(self, queue_name: str, msg_id: int) -> None:
+        self._conn.execute("select pgmq.delete(%s, %s)", (queue_name, msg_id))
+        self._conn.commit()
+
+    def commit_parsed(
+        self,
+        *,
+        cv_id: str,
+        batch_id: str | None,
+        queue_name: str,
+        msg_id: int,
+        parsed: dict[str, Any],
+        chunks: list[Chunk],
+        vectors: list[list[float]],
+        embed_model: str,
+    ) -> int:
+        profile = parsed["profile"]
+        suggested = [
+            {k: s.get(k) for k in _SUGGESTION_KEYS} for s in profile.get("suggested_skills") or []
+        ]
+        skills = [
+            {k: s[k] for k in ("skill_id", "evidence_level", "evidence", "years")}
+            for s in profile.get("skills") or []
+        ]
+        with self._conn.transaction():
+            self._conn.execute(
+                "update app.cvs "
+                "   set text_redacted    = %s, "
+                "       parsed_sections  = %s::jsonb, "
+                "       years_exp        = round(%s::numeric, 1), "
+                "       target_title     = left(%s, 200), "
+                "       parse_status     = 'parsed', "
+                "       parse_error      = null, "
+                "       parser_version   = %s, "
+                "       suggested_skills = %s::jsonb "
+                " where id = %s::uuid",
+                (
+                    parsed["text_redacted"],
+                    json.dumps(parsed["sections"], ensure_ascii=False),
+                    profile.get("years_exp"),
+                    profile.get("target_title"),
+                    parsed.get("parser_version"),
+                    json.dumps(suggested, ensure_ascii=False),
+                    cv_id,
+                ),
+            )
+            # Xóa kỹ năng máy tạo chưa xác nhận rồi upsert để chạy lại không nhân đôi
+            self._conn.execute(
+                "delete from app.cv_skills "
+                " where cv_id = %s::uuid and not confirmed and evidence_level <> 'user_added'",
+                (cv_id,),
+            )
+            skills_saved = 0
+            if skills:
+                res = self._conn.execute(
+                    "insert into app.cv_skills (cv_id, skill_id, evidence_level, evidence, years) "
+                    "select %s::uuid, r.id, (x ->> 'evidence_level')::app.evidence_level, "
+                    "       left(x ->> 'evidence', 400), nullif(x ->> 'years', '')::numeric "
+                    "  from jsonb_array_elements(%s::jsonb) x "
+                    "  join ref.skills r on r.slug = x ->> 'skill_id' and r.is_active "
+                    " where x ->> 'evidence_level' in ('strong', 'listed') "
+                    "on conflict (cv_id, skill_id) do update "
+                    "   set evidence_level = excluded.evidence_level, "
+                    "       evidence       = excluded.evidence, "
+                    "       years          = excluded.years "
+                    " where not app.cv_skills.confirmed "
+                    "   and app.cv_skills.evidence_level <> 'user_added'",
+                    (cv_id, json.dumps(skills, ensure_ascii=False)),
+                )
+                skills_saved = res.rowcount or 0
+
+            # Thay toàn bộ chunks của cv_id để idempotent khi xử lý lại
+            self._conn.execute("delete from app.cv_chunks where cv_id = %s::uuid", (cv_id,))
+            if chunks:
+                with self._conn.cursor() as cur:
+                    cur.executemany(
+                        "insert into app.cv_chunks "
+                        "  (cv_id, section, chunk_no, content, embedding, model) "
+                        "values (%s::uuid, %s, %s, %s, %s::extensions.halfvec, %s)",
+                        [
+                            (
+                                cv_id,
+                                c.section,
+                                c.chunk_no,
+                                c.content,
+                                _vector_literal(v),
+                                embed_model,
+                            )
+                            for c, v in zip(chunks, vectors, strict=True)
+                        ],
+                    )
+
+            if batch_id:
+                self._conn.execute("select app.refresh_cv_batch_status(%s::uuid)", (batch_id,))
+
+            self._conn.execute("select pgmq.delete(%s, %s)", (queue_name, msg_id))
+        return skills_saved
+
+    def commit_failed(
+        self,
+        *,
+        cv_id: str,
+        batch_id: str | None,
+        queue_name: str,
+        msg_id: int,
+        error_code: str,
+        archive: bool,
+    ) -> None:
+        with self._conn.transaction():
+            self._conn.execute(
+                "update app.cvs set parse_status = 'failed', parse_error = left(%s, 100) "
+                " where id = %s::uuid",
+                (error_code, cv_id),
+            )
+            if batch_id:
+                self._conn.execute("select app.refresh_cv_batch_status(%s::uuid)", (batch_id,))
+            if archive:
+                self._conn.execute("select pgmq.archive(%s, %s)", (queue_name, msg_id))
+            else:
+                self._conn.execute("select pgmq.delete(%s, %s)", (queue_name, msg_id))
+
+
+ParseFn = Callable[..., dict[str, Any]]
+
+
+class CvBatchWorker:
+    """Bộ xử lý message từ queue `cv_parse` với đầy đủ kiểm tra tenant, idempotency và retry."""
+
+    def __init__(
+        self,
+        store: BatchStore,
+        storage: StorageDownloader,
+        embedder: Embedder,
+        *,
+        config: WorkerConfig | None = None,
+        parse_fn: ParseFn = default_parse_cv,
+        token_counter: TokenCounter | None = None,
+        today_fn: Callable[[], date] | None = None,
+    ) -> None:
+        self._store = store
+        self._storage = storage
+        self._embedder = embedder
+        self._cfg = config or WorkerConfig()
+        self._parse_fn = parse_fn
+        self._token_counter = token_counter
+        self._today_fn = today_fn or (lambda: datetime.now(ZoneInfo(self._cfg.timezone)).date())
+
+    def process_message(self, msg: QueueMessage) -> ProcessOutcome:
+        t0 = time.perf_counter()
+        payload = msg.payload if isinstance(msg.payload, dict) else {}
+        cv_id = payload.get("cv_id")
+        msg_batch_id = payload.get("batch_id")
+        msg_sha = (payload.get("file_sha256") or "").lower()
+
+        if not isinstance(cv_id, str) or not cv_id.strip():
+            self._store.delete_message(self._cfg.queue_name, msg.msg_id)
+            return self._finish(msg, None, "skipped", "invalid_message", t0)
+
+        record = self._store.load_cv(cv_id)
+        if record is None:
+            # CV đã bị xóa trước khi worker nhận: dọn message an toàn
+            self._store.delete_message(self._cfg.queue_name, msg.msg_id)
+            return self._finish(msg, cv_id, "skipped", "cv_deleted", t0)
+
+        batch_id = record.batch_id or (msg_batch_id if isinstance(msg_batch_id, str) else None)
+
+        # Kiểm giới hạn retry để tránh poison message vô hạn
+        if msg.read_ct > self._cfg.max_read_ct:
+            self._store.commit_failed(
+                cv_id=record.cv_id,
+                batch_id=batch_id,
+                queue_name=self._cfg.queue_name,
+                msg_id=msg.msg_id,
+                error_code="retry_exhausted",
+                archive=True,
+            )
+            return self._finish(msg, record.cv_id, "archived", "retry_exhausted", t0)
+
+        # Kiểm tra tính hợp lệ tenant & đường dẫn
+        if not self._valid_tenant(record, msg_batch_id):
+            self._store.commit_failed(
+                cv_id=record.cv_id,
+                batch_id=batch_id,
+                queue_name=self._cfg.queue_name,
+                msg_id=msg.msg_id,
+                error_code="tenant_mismatch",
+                archive=False,
+            )
+            return self._finish(msg, record.cv_id, "failed", "tenant_mismatch", t0)
+
+        if msg_sha and record.file_sha256 and msg_sha != record.file_sha256:
+            self._store.commit_failed(
+                cv_id=record.cv_id,
+                batch_id=batch_id,
+                queue_name=self._cfg.queue_name,
+                msg_id=msg.msg_id,
+                error_code="hash_mismatch",
+                archive=False,
+            )
+            return self._finish(msg, record.cv_id, "failed", "hash_mismatch", t0)
+
+        # Đánh dấu parsing ngay để Realtime cập nhật queued → parsing
+        self._store.mark_parsing(record.cv_id)
+
+        # 1. Tải file từ Storage
+        try:
+            data = self._storage.download(record.storage_path)
+        except StorageNotFoundError:
+            self._store.commit_failed(
+                cv_id=record.cv_id,
+                batch_id=batch_id,
+                queue_name=self._cfg.queue_name,
+                msg_id=msg.msg_id,
+                error_code="file_not_found",
+                archive=False,
+            )
+            return self._finish(msg, record.cv_id, "failed", "file_not_found", t0)
+        except StorageTemporaryError:
+            self._store.mark_queued(record.cv_id)
+            return self._finish(msg, record.cv_id, "retry", "storage_unavailable", t0)
+
+        # 2. Kiểm SHA-256 thực tế của file tải về
+        actual_sha = hashlib.sha256(data).hexdigest()
+        expected_sha = record.file_sha256 or msg_sha
+        if expected_sha and actual_sha != expected_sha:
+            self._store.commit_failed(
+                cv_id=record.cv_id,
+                batch_id=batch_id,
+                queue_name=self._cfg.queue_name,
+                msg_id=msg.msg_id,
+                error_code="hash_mismatch",
+                archive=False,
+            )
+            return self._finish(msg, record.cv_id, "failed", "hash_mismatch", t0)
+
+        # 3. Trích chữ, che PII, tách section, gán kỹ năng
+        filename = record.storage_path.rsplit("/", 1)[-1]
+        try:
+            parsed = self._parse_fn(
+                data,
+                filename=filename,
+                known_names=(),
+                as_of=self._today_fn(),
+            )
+        except TimeoutError:
+            self._store.mark_queued(record.cv_id)
+            return self._finish(msg, record.cv_id, "retry", "parse_timeout", t0)
+        except Exception:
+            self._store.mark_queued(record.cv_id)
+            return self._finish(msg, record.cv_id, "retry", "parse_runtime_error", t0)
+
+        if parsed.get("status") == "failed":
+            err = parsed.get("error") or {}
+            code = str(err.get("code") or "corrupt_file")
+            if code in PERMANENT_ERRORS:
+                self._store.commit_failed(
+                    cv_id=record.cv_id,
+                    batch_id=batch_id,
+                    queue_name=self._cfg.queue_name,
+                    msg_id=msg.msg_id,
+                    error_code=code,
+                    archive=False,
+                )
+                return self._finish(msg, record.cv_id, "failed", code, t0)
+            self._store.mark_queued(record.cv_id)
+            return self._finish(msg, record.cv_id, "retry", code, t0)
+
+        # 4. Cắt đoạn và tính embedding
+        profile = parsed["profile"]
+        skill_names = [s.get("name") or s.get("skill_id", "") for s in profile.get("skills") or []]
+        chunks = cv_chunks(
+            parsed["sections"],
+            target_title=profile.get("target_title"),
+            skill_names=[n for n in skill_names if n],
+            count=self._token_counter,
+        )
+        try:
+            vectors = self._embedder.embed([c.content for c in chunks]) if chunks else []
+        except EmbedderError:
+            self._store.mark_queued(record.cv_id)
+            return self._finish(msg, record.cv_id, "retry", "embedder_unavailable", t0)
+
+        # 5. Commit một transaction cuối + xóa message
+        try:
+            skills_saved = self._store.commit_parsed(
+                cv_id=record.cv_id,
+                batch_id=batch_id,
+                queue_name=self._cfg.queue_name,
+                msg_id=msg.msg_id,
+                parsed=parsed,
+                chunks=chunks,
+                vectors=vectors,
+                embed_model=self._embedder.model,
+            )
+        except Exception:
+            self._store.mark_queued(record.cv_id)
+            return self._finish(msg, record.cv_id, "retry", "db_commit_error", t0)
+
+        return self._finish(
+            msg,
+            record.cv_id,
+            "parsed",
+            None,
+            t0,
+            skills_count=skills_saved,
+            chunks_count=len(chunks),
+        )
+
+    def run_once(self) -> RunSummary:
+        """Đọc một lô nhỏ message và xử lý độc lập từng CV; lỗi một file không dừng lô."""
+        summary = RunSummary()
+        messages = self._store.read_messages(
+            self._cfg.queue_name, self._cfg.vt_seconds, self._cfg.batch_size
+        )
+        for msg in messages:
+            outcome = self.process_message(msg)
+            summary.record(outcome)
+        return summary
+
+    def run_until_empty(self, *, max_messages: int | None = None) -> RunSummary:
+        """Xử lý cho tới khi hàng đợi hết message (phù hợp chế độ chạy của Cloud Run Job)."""
+        total = RunSummary()
+        while True:
+            if max_messages is not None and total.processed >= max_messages:
+                break
+            batch_limit = self._cfg.batch_size
+            if max_messages is not None:
+                batch_limit = min(batch_limit, max_messages - total.processed)
+            messages = self._store.read_messages(
+                self._cfg.queue_name, self._cfg.vt_seconds, batch_limit
+            )
+            if not messages:
+                break
+            for msg in messages:
+                total.record(self.process_message(msg))
+        return total
+
+    def _valid_tenant(self, record: CvRecord, msg_batch_id: Any) -> bool:
+        if not record.org_id or record.job_id is None:
+            return False
+        if msg_batch_id and record.batch_id and str(msg_batch_id) != record.batch_id:
+            return False
+        expected_prefix = f"o/{record.org_id}/{record.job_id}/"
+        return record.storage_path.startswith(expected_prefix)
+
+    def _finish(
+        self,
+        msg: QueueMessage,
+        cv_id: str | None,
+        status: str,
+        error_code: str | None,
+        t0: float,
+        *,
+        skills_count: int = 0,
+        chunks_count: int = 0,
+    ) -> ProcessOutcome:
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
+        # Chỉ ghi ID, trạng thái, mã lỗi và thời gian; tuyệt đối không ghi nội dung CV / PII / token
+        log.info(
+            "cv_worker msg_id=%s cv_id=%s read_ct=%s status=%s error=%s skills=%s chunks=%s ms=%s",
+            msg.msg_id,
+            cv_id,
+            msg.read_ct,
+            status,
+            error_code or "-",
+            skills_count,
+            chunks_count,
+            elapsed_ms,
+        )
+        return ProcessOutcome(
+            msg_id=msg.msg_id,
+            cv_id=cv_id,
+            status=status,
+            error_code=error_code,
+            skills_count=skills_count,
+            chunks_count=chunks_count,
+            elapsed_ms=elapsed_ms,
+        )
