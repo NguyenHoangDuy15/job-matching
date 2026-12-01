@@ -1539,6 +1539,64 @@ exception when insufficient_privilege then
 end $$;
 reset role;
 
+-- (S6-H03, migration 0030) Kỹ năng hay đi cùng: ví dụ DoD lift 6,25.
+--   N = 100 tin đang mở (tin sẵn có của file test + tin đệm cho đủ 100), 16 tin cần A, 10 trong số đó cần B:
+--   lift(A, B) = 10 × 100 / (16 × 10) = 6,25. C có ở 9 tin chung với A và B → dưới ngưỡng 10, không có dòng.
+insert into ref.skills (slug, name, category_id) values
+  ('s6h03_a', 'Kỹ năng A (test)', 1), ('s6h03_b', 'Kỹ năng B (test)', 1), ('s6h03_c', 'Kỹ năng C (test)', 1)
+on conflict (slug) do nothing;
+do $$
+declare
+  v_open integer;
+begin
+  select count(*) into v_open from core.jobs j
+   where j.origin = 'crawled' and j.status = 'open' and (j.valid_through is null or j.valid_through >= current_date);
+  if v_open > 84 then
+    raise exception 'S6-H03: đã có % tin mở, không dựng được N = 100', v_open;
+  end if;
+  insert into core.jobs (title, title_norm, company_id, apply_url)
+  select 'S6-H03 A ' || g, 's6-h03 a ' || g, 1, 'https://example.com/s6h03/a/' || g from generate_series(1, 16) g;
+  insert into core.jobs (title, title_norm, company_id, apply_url)
+  select 'S6-H03 dem ' || g, 's6-h03 dem ' || g, 1, 'https://example.com/s6h03/dem/' || g
+    from generate_series(1, 100 - v_open - 16) g;
+end $$;
+insert into core.job_skills (job_id, skill_id, level)
+select j.id, s.id, 'required'
+  from (values ('s6h03_a', 16), ('s6h03_b', 10), ('s6h03_c', 9)) as k(slug, upto)
+  join ref.skills s on s.slug = k.slug
+  join generate_series(1, 16) g on g <= k.upto
+  join core.jobs j on j.title = 'S6-H03 A ' || g;
+select mart.refresh_skill_cooccurrence(current_date);
+insert into results select 'lift(A, B) = 10·100 / (16·10) = 6,25',
+  n_ab || '|' || n_a || '|' || n_b || '|' || n_total || '|' || lift, '10|16|10|100|6.250'
+  from mart.skill_cooccurrence
+ where period_start = current_date
+   and skill_a = least((select id from ref.skills where slug = 's6h03_a'), (select id from ref.skills where slug = 's6h03_b'))
+   and skill_b = greatest((select id from ref.skills where slug = 's6h03_a'), (select id from ref.skills where slug = 's6h03_b'));
+insert into results select 'cặp dưới 10 JD chung (A, C: 9 tin) không có lift', count(*)::text, '0'
+  from mart.skill_cooccurrence
+ where period_start = current_date
+   and skill_a in (select id from ref.skills where slug in ('s6h03_a', 's6h03_c'))
+   and skill_b in (select id from ref.skills where slug in ('s6h03_a', 's6h03_c'));
+set role anon;
+insert into results select 'anon đọc api.v_skill_pairs hai chiều (A → B 62,5%, B → A 100%)',
+  string_agg(skill_id || '>' || partner_id || ':' || lift || ':' || share_given_skill, ',' order by skill_id),
+  's6h03_a>s6h03_b:6.250:0.6250,s6h03_b>s6h03_a:6.250:1.0000'
+  from api.v_skill_pairs where skill_id in ('s6h03_a', 's6h03_b') and partner_id in ('s6h03_a', 's6h03_b');
+do $$ begin
+  perform mart.refresh_skill_cooccurrence(current_date);
+  insert into results values ('anon không chạy được refresh_skill_cooccurrence', 'chạy được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('anon không chạy được refresh_skill_cooccurrence', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+delete from mart.skill_cooccurrence
+ where skill_a in (select id from ref.skills where slug like 's6h03_%')
+    or skill_b in (select id from ref.skills where slug like 's6h03_%');
+delete from core.job_skills where job_id in (select id from core.jobs where title like 'S6-H03 %');
+delete from core.jobs where title like 'S6-H03 %';
+delete from ref.skills where slug in ('s6h03_a', 's6h03_b', 's6h03_c');
+
 -- (S6-H01, migration 0028) Kỹ năng theo tuần: ví dụ DoD Python 28,0% → 30,0%.
 -- Tuần tính theo giờ Việt Nam như backfill_skill_weekly. Nhóm nghề riêng 9 để không lẫn số của các test khác; dữ liệu test xóa ở cuối khối.
 --   Tuần trước: 50 tin mở (10 tin không Python đóng giữa tuần trước), 14 tin có Python → 14/50 = 28,0%.
