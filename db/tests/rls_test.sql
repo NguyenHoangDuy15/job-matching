@@ -1859,6 +1859,133 @@ insert into results select 'S5-T06 admin: không đọc được app.cv_skills',
   from app.cv_skills;
 reset role;
 
+-- Test nhóm 13 (S6-T01, migration 0033): HR tạo lô CV và đăng ký từng file, chống trùng & cô lập theo công ty
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+select set_config('test.hr_batch', (api.hr_create_cv_batch(3, 2) ->> 'id'), false);
+insert into results select 'S6-T01 hr_create_cv_batch: HR A tạo lô cho JD công ty A',
+  status || '|' || file_count::text, 'uploading|2'
+  from app.cv_batches where id = current_setting('test.hr_batch')::uuid;
+do $$
+declare
+  v_state text;
+begin
+  begin
+    perform api.hr_create_cv_batch(3, 51);
+    insert into results values ('S6-T01 hr_create_cv_batch: chặn quá 50 file', 'ok', '22023');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S6-T01 hr_create_cv_batch: chặn quá 50 file', v_state, '22023');
+  end;
+  begin
+    perform api.hr_create_cv_batch(4, 2);
+    insert into results values ('S6-T01 hr_create_cv_batch: HR A không tạo lô cho JD công ty B', 'ok', 'P0002');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S6-T01 hr_create_cv_batch: HR A không tạo lô cho JD công ty B', v_state, 'P0002');
+  end;
+  -- Thiếu object trong Storage → từ chối (55000)
+  begin
+    perform api.hr_register_batch_cv(
+      current_setting('test.hr_batch')::uuid,
+      'c1000000-0000-0000-0000-000000000001'::uuid,
+      'o/10000000-0000-0000-0000-00000000000a/3/c1000000-0000-0000-0000-000000000001.pdf',
+      repeat('11', 32), 'application/pdf', 1200, 'cv1.pdf', 'cv-2026-11'
+    );
+    insert into results values ('S6-T01 hr_register_batch_cv: chặn khi chưa có file Storage', 'ok', '55000');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S6-T01 hr_register_batch_cv: chặn khi chưa có file Storage', v_state, '55000');
+  end;
+  -- Giả mạo đường dẫn sang org B → từ chối (22023)
+  begin
+    perform api.hr_register_batch_cv(
+      current_setting('test.hr_batch')::uuid,
+      'c1000000-0000-0000-0000-000000000001'::uuid,
+      'o/10000000-0000-0000-0000-00000000000b/3/c1000000-0000-0000-0000-000000000001.pdf',
+      repeat('11', 32), 'application/pdf', 1200, 'cv1.pdf', 'cv-2026-11'
+    );
+    insert into results values ('S6-T01 hr_register_batch_cv: chặn giả mạo path org B', 'ok', '22023');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S6-T01 hr_register_batch_cv: chặn giả mạo path org B', v_state, '22023');
+  end;
+end $$;
+-- Tải object Storage hợp lệ rồi đăng ký thành công
+insert into storage.objects (bucket_id, name) values
+  ('cvs', 'o/10000000-0000-0000-0000-00000000000a/3/c1000000-0000-0000-0000-000000000001.pdf'),
+  ('cvs', 'o/10000000-0000-0000-0000-00000000000a/3/c1000000-0000-0000-0000-000000000002.pdf');
+select api.hr_register_batch_cv(
+  current_setting('test.hr_batch')::uuid,
+  'c1000000-0000-0000-0000-000000000001'::uuid,
+  'o/10000000-0000-0000-0000-00000000000a/3/c1000000-0000-0000-0000-000000000001.pdf',
+  repeat('11', 32), 'application/pdf', 1200, 'ung_vien_1.pdf', 'cv-2026-11'
+);
+insert into results select 'S6-T01 hr_register_batch_cv: tạo app.cvs queued + delete_after +30 ngày',
+  c.parse_status || '|' || (c.delete_after = current_date + 30)::text || '|' || b.status,
+  'queued|true|processing'
+  from app.cvs c join app.cv_batches b on b.id = c.batch_id
+ where c.id = 'c1000000-0000-0000-0000-000000000001'::uuid;
+-- Trùng file_sha256 trong cùng JD → 23505
+do $$
+declare v_state text;
+begin
+  perform api.hr_register_batch_cv(
+    current_setting('test.hr_batch')::uuid,
+    'c1000000-0000-0000-0000-000000000002'::uuid,
+    'o/10000000-0000-0000-0000-00000000000a/3/c1000000-0000-0000-0000-000000000002.pdf',
+    repeat('11', 32), 'application/pdf', 1200, 'ung_vien_1_copy.pdf', 'cv-2026-11'
+  );
+  insert into results values ('S6-T01 hr_register_batch_cv: chặn trùng sha256 trong cùng JD', 'ok', '23505');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-T01 hr_register_batch_cv: chặn trùng sha256 trong cùng JD', v_state, '23505');
+end $$;
+reset role;
+
+-- HR B không đọc được lô của A và không ghi CV vào lô của A
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000c","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000b"}';
+insert into results select 'S6-T01 cv_batches: HR B không thấy lô của công ty A',
+  count(*)::text, '0'
+  from app.cv_batches where id = current_setting('test.hr_batch')::uuid;
+do $$
+declare v_state text;
+begin
+  perform api.hr_register_batch_cv(
+    current_setting('test.hr_batch')::uuid,
+    'c1000000-0000-0000-0000-000000000009'::uuid,
+    'o/10000000-0000-0000-0000-00000000000b/3/c1000000-0000-0000-0000-000000000009.pdf',
+    repeat('99', 32), 'application/pdf', 1200, 'x.pdf', 'cv-2026-11'
+  );
+  insert into results values ('S6-T01 hr_register_batch_cv: HR B không ghi vào lô của A', 'ok', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-T01 hr_register_batch_cv: HR B không ghi vào lô của A', v_state, 'P0002');
+end $$;
+reset role;
+
+-- Seeker không tạo lô và Admin không đọc app.cv_batches
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+do $$
+declare v_state text;
+begin
+  perform api.hr_create_cv_batch(3, 1);
+  insert into results values ('S6-T01 hr_create_cv_batch: seeker bị chặn', 'ok', '42501');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-T01 hr_create_cv_batch: seeker bị chặn', v_state, '42501');
+end $$;
+reset role;
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000d","user_role":"admin","account_status":"active"}';
+insert into results select 'S6-T01 cv_batches: admin không đọc lô CV của công ty',
+  count(*)::text, '0'
+  from app.cv_batches;
+reset role;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 

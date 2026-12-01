@@ -147,12 +147,20 @@ export default async function HrJobsPage({ searchParams }: PageProps<"/hr/tin-tu
                   <td className="px-3 py-2 whitespace-nowrap">{formatDateTimeVN(job.valid_through)}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{formatDateTimeVN(job.updated_at)}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">
-                    <Link
-                      href={`/hr/tin-tuyen-dung/${job.id}`}
-                      className={buttonVariants({ variant: "ghost", size: "xs" })}
-                    >
-                      Chỉnh sửa
-                    </Link>
+                    <div className="inline-flex items-center gap-1">
+                      <Link
+                        href={`/hr/tin-tuyen-dung/${job.id}/tai-cv`}
+                        className={buttonVariants({ variant: "outline", size: "xs" })}
+                      >
+                        Tải lô CV
+                      </Link>
+                      <Link
+                        href={`/hr/tin-tuyen-dung/${job.id}`}
+                        className={buttonVariants({ variant: "ghost", size: "xs" })}
+                      >
+                        Chỉnh sửa
+                      </Link>
+                    </div>
                   </td>
                 </tr>
               ))}
