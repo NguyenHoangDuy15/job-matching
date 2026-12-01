@@ -2,7 +2,7 @@
 --  Từ điển kỹ năng (S2-D03, US-10/AC2) — SINH TỰ ĐỘNG từ config/skills.yaml.
 --  Không sửa tay: chạy `PYTHONPATH=src uv run python scripts/build_skill_seed.py`.
 --  Cần chạy sau migration 0001 và seed_reference_data.sql (ref.skill_categories).
---  381 kỹ năng, 1310 cách viết.
+--  384 kỹ năng, 1323 cách viết.
 -- =====================================================================
 
 insert into ref.skills (slug, name, category_id, kind, source) values
@@ -212,6 +212,7 @@ insert into ref.skills (slug, name, category_id, kind, source) values
   ('message_queue', 'Message Queue', 2, 'hard', 'manual'),
   ('microcontroller', 'Vi điều khiển', 2, 'hard', 'manual'),
   ('microservices', 'Microservices', 2, 'hard', 'manual'),
+  ('misa', 'MISA', 5, 'tool', 'manual'),
   ('mlflow', 'MLflow', 5, 'tool', 'manual'),
   ('mlops', 'MLOps', 5, 'hard', 'manual'),
   ('mobile_testing', 'Mobile Testing', 7, 'hard', 'manual'),
@@ -279,6 +280,7 @@ insert into ref.skills (slug, name, category_id, kind, source) values
   ('rdbms', 'Relational Database', 4, 'hard', 'manual'),
   ('react', 'React', 3, 'framework', 'manual'),
   ('react_native', 'React Native', 3, 'framework', 'manual'),
+  ('react_query', 'React Query', 3, 'framework', 'manual'),
   ('recommender', 'Recommender Systems', 5, 'hard', 'manual'),
   ('redis', 'Redis', 4, 'tool', 'manual'),
   ('redshift', 'Redshift', 4, 'cloud', 'manual'),
@@ -328,6 +330,7 @@ insert into ref.skills (slug, name, category_id, kind, source) values
   ('stakeholder_management', 'Stakeholder Management', 7, 'soft', 'manual'),
   ('statistics', 'Thống kê', 5, 'hard', 'manual'),
   ('storage_systems', 'Storage (SAN/NAS)', 4, 'hard', 'manual'),
+  ('storybook', 'Storybook', 3, 'tool', 'manual'),
   ('struts', 'Struts', 2, 'framework', 'manual'),
   ('supabase', 'Supabase', 4, 'cloud', 'manual'),
   ('superset', 'Apache Superset', 5, 'tool', 'manual'),
@@ -392,7 +395,7 @@ on conflict (slug) do update
       source = excluded.source, is_active = true;
 
 update ref.skills set is_active = false
-where slug not in ('ab_testing', 'abap', 'active_directory', 'activemq', 'adaptability', 'adobe_xd', 'agile', 'airflow', 'ajax', 'aks', 'android', 'android_studio', 'angular', 'ansible', 'ant_design', 'apache_http', 'api', 'api_testing', 'appium', 'argocd', 'artificial_intelligence', 'aspnet', 'assembly', 'attention_to_detail', 'automation_testing', 'autosar', 'aws', 'aws_ec2', 'aws_ecs', 'aws_eks', 'aws_iam', 'aws_lambda', 'aws_rds', 'aws_s3', 'aws_sqs', 'azure', 'azure_devops', 'azure_functions', 'bash', 'big_data', 'bigquery', 'bitbucket', 'blazor', 'blockchain', 'bootstrap', 'business_analysis', 'c_lang', 'caching', 'cassandra', 'celery', 'chinese', 'ci_cd', 'cisco', 'clean_architecture', 'clickhouse', 'cloud_computing', 'cloud_run', 'cloudflare', 'cloudformation', 'cloudwatch', 'cmmi', 'cobol', 'code_review', 'codeigniter', 'communication', 'computer_vision', 'confluence', 'couchbase', 'cpp', 'crm', 'cryptography', 'csharp', 'css', 'cucumber', 'cypress', 'd3js', 'dart', 'data_analysis', 'data_engineering', 'data_visualization', 'data_warehouse', 'database_design', 'databricks', 'datadog', 'dbt', 'ddd', 'deep_learning', 'design_patterns', 'devops', 'django', 'dns', 'docker', 'dotnet', 'dsa', 'dynamodb', 'ecommerce', 'elasticsearch', 'electron', 'elixir', 'elk', 'embedded', 'english', 'entity_framework', 'erlang', 'erp', 'etl', 'event_driven', 'excel', 'expressjs', 'fastapi', 'figma', 'fintech', 'firebase', 'firestore', 'firewall', 'flask', 'flink', 'flutter', 'fpga', 'game_dev', 'gcp', 'genai', 'gin', 'git', 'github', 'github_actions', 'gitlab', 'gitlab_ci', 'gke', 'golang', 'google_analytics', 'google_sheets', 'gradle', 'grafana', 'graphql', 'groovy', 'grpc', 'hadoop', 'hardware', 'haskell', 'helm', 'hibernate', 'html', 'http', 'huggingface', 'hyper_v', 'iam_sso', 'iis', 'illustrator', 'influxdb', 'integration_testing', 'ionic', 'ios', 'iot', 'iso27001', 'istio', 'istqb', 'japanese', 'java', 'java_ee', 'javascript', 'jenkins', 'jest', 'jetpack_compose', 'jira', 'jmeter', 'jpa', 'jquery', 'json', 'jsp', 'julia', 'junit', 'jupyter', 'jwt', 'kafka', 'kanban', 'katalon', 'keras', 'keycloak', 'korean', 'kotlin', 'kubernetes', 'langchain', 'laravel', 'leadership', 'linq', 'linux', 'linux_kernel', 'llamaindex', 'llm', 'logical_thinking', 'looker', 'lua', 'machine_learning', 'magento', 'manual_testing', 'mariadb', 'material_ui', 'matlab', 'matplotlib', 'maven', 'memcached', 'mentoring', 'message_queue', 'microcontroller', 'microservices', 'mlflow', 'mlops', 'mobile_testing', 'mobx', 'mongodb', 'monitoring', 'mvc', 'mvvm', 'mysql', 'negotiation', 'neo4j', 'nestjs', 'networking', 'nextjs', 'nginx', 'nlp', 'nodejs', 'nosql', 'npm', 'numpy', 'nuxtjs', 'oauth', 'objective_c', 'ocr', 'odoo', 'office_skills', 'oop', 'openai_api', 'opencv', 'openshift', 'openstack', 'oracle_db', 'orm', 'owasp', 'pandas', 'pentest', 'performance_testing', 'perl', 'photoshop', 'php', 'playwright', 'plsql', 'postgresql', 'postman', 'power_bi', 'powershell', 'presentation', 'problem_solving', 'product_management', 'project_management', 'prometheus', 'prompt_engineering', 'pubsub', 'pwa', 'pyspark', 'pytest', 'python', 'pytorch', 'quarkus', 'query_optimization', 'r_lang', 'rabbitmq', 'rag', 'rails', 'rdbms', 'react', 'react_native', 'recommender', 'redis', 'redshift', 'redux', 'reinforcement_learning', 'responsive', 'rest_api', 'robot_framework', 'rtos', 'ruby', 'rust', 'rxjs', 'saas', 'sas', 'sass', 'scala', 'scikit_learn', 'scipy', 'scrum', 'security', 'security_tools', 'selenium', 'self_learning', 'sentry', 'seo', 'serverless', 'siem', 'sketch', 'snowflake', 'soap', 'software_testing', 'solid', 'solidity', 'sonarqube', 'spacy', 'spark', 'speech', 'spring', 'spring_boot', 'spring_cloud', 'spring_security', 'sql', 'sql_server', 'sqlalchemy', 'sqlite', 'sre', 'stakeholder_management', 'statistics', 'storage_systems', 'struts', 'supabase', 'superset', 'svelte', 'svn', 'swagger', 'swift', 'swiftui', 'symfony', 'system_design', 'tableau', 'tailwind', 'tcp_ip', 'tdd', 'teamwork', 'technical_writing', 'tensorflow', 'terraform', 'test_case', 'testrail', 'threejs', 'time_management', 'time_series', 'trello', 'tsql', 'typescript', 'uat', 'ui_ux', 'uikit', 'uml', 'unit_testing', 'unity', 'unreal', 'user_story', 'vault', 'vb_net', 'vba', 'vector_db', 'veeam', 'verilog', 'vite', 'vmware', 'vpn', 'vuejs', 'waterfall', 'webpack', 'websocket', 'windows', 'windows_server', 'winforms', 'wordpress', 'wpf', 'xamarin', 'xcode', 'xgboost', 'xml', 'yii', 'yolo', 'zabbix');
+where slug not in ('ab_testing', 'abap', 'active_directory', 'activemq', 'adaptability', 'adobe_xd', 'agile', 'airflow', 'ajax', 'aks', 'android', 'android_studio', 'angular', 'ansible', 'ant_design', 'apache_http', 'api', 'api_testing', 'appium', 'argocd', 'artificial_intelligence', 'aspnet', 'assembly', 'attention_to_detail', 'automation_testing', 'autosar', 'aws', 'aws_ec2', 'aws_ecs', 'aws_eks', 'aws_iam', 'aws_lambda', 'aws_rds', 'aws_s3', 'aws_sqs', 'azure', 'azure_devops', 'azure_functions', 'bash', 'big_data', 'bigquery', 'bitbucket', 'blazor', 'blockchain', 'bootstrap', 'business_analysis', 'c_lang', 'caching', 'cassandra', 'celery', 'chinese', 'ci_cd', 'cisco', 'clean_architecture', 'clickhouse', 'cloud_computing', 'cloud_run', 'cloudflare', 'cloudformation', 'cloudwatch', 'cmmi', 'cobol', 'code_review', 'codeigniter', 'communication', 'computer_vision', 'confluence', 'couchbase', 'cpp', 'crm', 'cryptography', 'csharp', 'css', 'cucumber', 'cypress', 'd3js', 'dart', 'data_analysis', 'data_engineering', 'data_visualization', 'data_warehouse', 'database_design', 'databricks', 'datadog', 'dbt', 'ddd', 'deep_learning', 'design_patterns', 'devops', 'django', 'dns', 'docker', 'dotnet', 'dsa', 'dynamodb', 'ecommerce', 'elasticsearch', 'electron', 'elixir', 'elk', 'embedded', 'english', 'entity_framework', 'erlang', 'erp', 'etl', 'event_driven', 'excel', 'expressjs', 'fastapi', 'figma', 'fintech', 'firebase', 'firestore', 'firewall', 'flask', 'flink', 'flutter', 'fpga', 'game_dev', 'gcp', 'genai', 'gin', 'git', 'github', 'github_actions', 'gitlab', 'gitlab_ci', 'gke', 'golang', 'google_analytics', 'google_sheets', 'gradle', 'grafana', 'graphql', 'groovy', 'grpc', 'hadoop', 'hardware', 'haskell', 'helm', 'hibernate', 'html', 'http', 'huggingface', 'hyper_v', 'iam_sso', 'iis', 'illustrator', 'influxdb', 'integration_testing', 'ionic', 'ios', 'iot', 'iso27001', 'istio', 'istqb', 'japanese', 'java', 'java_ee', 'javascript', 'jenkins', 'jest', 'jetpack_compose', 'jira', 'jmeter', 'jpa', 'jquery', 'json', 'jsp', 'julia', 'junit', 'jupyter', 'jwt', 'kafka', 'kanban', 'katalon', 'keras', 'keycloak', 'korean', 'kotlin', 'kubernetes', 'langchain', 'laravel', 'leadership', 'linq', 'linux', 'linux_kernel', 'llamaindex', 'llm', 'logical_thinking', 'looker', 'lua', 'machine_learning', 'magento', 'manual_testing', 'mariadb', 'material_ui', 'matlab', 'matplotlib', 'maven', 'memcached', 'mentoring', 'message_queue', 'microcontroller', 'microservices', 'misa', 'mlflow', 'mlops', 'mobile_testing', 'mobx', 'mongodb', 'monitoring', 'mvc', 'mvvm', 'mysql', 'negotiation', 'neo4j', 'nestjs', 'networking', 'nextjs', 'nginx', 'nlp', 'nodejs', 'nosql', 'npm', 'numpy', 'nuxtjs', 'oauth', 'objective_c', 'ocr', 'odoo', 'office_skills', 'oop', 'openai_api', 'opencv', 'openshift', 'openstack', 'oracle_db', 'orm', 'owasp', 'pandas', 'pentest', 'performance_testing', 'perl', 'photoshop', 'php', 'playwright', 'plsql', 'postgresql', 'postman', 'power_bi', 'powershell', 'presentation', 'problem_solving', 'product_management', 'project_management', 'prometheus', 'prompt_engineering', 'pubsub', 'pwa', 'pyspark', 'pytest', 'python', 'pytorch', 'quarkus', 'query_optimization', 'r_lang', 'rabbitmq', 'rag', 'rails', 'rdbms', 'react', 'react_native', 'react_query', 'recommender', 'redis', 'redshift', 'redux', 'reinforcement_learning', 'responsive', 'rest_api', 'robot_framework', 'rtos', 'ruby', 'rust', 'rxjs', 'saas', 'sas', 'sass', 'scala', 'scikit_learn', 'scipy', 'scrum', 'security', 'security_tools', 'selenium', 'self_learning', 'sentry', 'seo', 'serverless', 'siem', 'sketch', 'snowflake', 'soap', 'software_testing', 'solid', 'solidity', 'sonarqube', 'spacy', 'spark', 'speech', 'spring', 'spring_boot', 'spring_cloud', 'spring_security', 'sql', 'sql_server', 'sqlalchemy', 'sqlite', 'sre', 'stakeholder_management', 'statistics', 'storage_systems', 'storybook', 'struts', 'supabase', 'superset', 'svelte', 'svn', 'swagger', 'swift', 'swiftui', 'symfony', 'system_design', 'tableau', 'tailwind', 'tcp_ip', 'tdd', 'teamwork', 'technical_writing', 'tensorflow', 'terraform', 'test_case', 'testrail', 'threejs', 'time_management', 'time_series', 'trello', 'tsql', 'typescript', 'uat', 'ui_ux', 'uikit', 'uml', 'unit_testing', 'unity', 'unreal', 'user_story', 'vault', 'vb_net', 'vba', 'vector_db', 'veeam', 'verilog', 'vite', 'vmware', 'vpn', 'vuejs', 'waterfall', 'webpack', 'websocket', 'windows', 'windows_server', 'winforms', 'wordpress', 'wpf', 'xamarin', 'xcode', 'xgboost', 'xml', 'yii', 'yolo', 'zabbix');
 
 delete from ref.skill_aliases
 where alias_norm not in (
@@ -1094,6 +1097,11 @@ where alias_norm not in (
   'microservices architecture',
   'microservice architecture',
   'kiến trúc microservices',
+  'misa',
+  'phần mềm misa',
+  'misa sme',
+  'misa amis',
+  'phần mềm kế toán misa',
   'mlflow',
   'kubeflow',
   'weights & biases',
@@ -1318,6 +1326,11 @@ where alias_norm not in (
   'react js',
   'react native',
   'reactnative',
+  'react query',
+  'tanstack query',
+  'react-query',
+  'reactquery',
+  'tanstack react query',
   'recommender systems',
   'recommendation system',
   'recommender system',
@@ -1483,6 +1496,9 @@ where alias_norm not in (
   'san/nas',
   'ceph',
   'storage system',
+  'storybook',
+  'storybook.js',
+  'storybookjs',
   'struts',
   'apache struts',
   'supabase',
@@ -2409,6 +2425,11 @@ from (values
   ('microservices architecture', 'microservices', false, null),
   ('microservice architecture', 'microservices', false, null),
   ('kiến trúc microservices', 'microservices', false, null),
+  ('misa', 'misa', false, null),
+  ('phần mềm misa', 'misa', false, null),
+  ('misa sme', 'misa', false, null),
+  ('misa amis', 'misa', false, null),
+  ('phần mềm kế toán misa', 'misa', false, null),
   ('mlflow', 'mlflow', false, null),
   ('kubeflow', 'mlflow', false, null),
   ('weights & biases', 'mlflow', false, null),
@@ -2633,6 +2654,11 @@ from (values
   ('react js', 'react', false, null),
   ('react native', 'react_native', false, null),
   ('reactnative', 'react_native', false, null),
+  ('react query', 'react_query', false, null),
+  ('tanstack query', 'react_query', false, null),
+  ('react-query', 'react_query', false, null),
+  ('reactquery', 'react_query', false, null),
+  ('tanstack react query', 'react_query', false, null),
   ('recommender systems', 'recommender', false, null),
   ('recommendation system', 'recommender', false, null),
   ('recommender system', 'recommender', false, null),
@@ -2738,7 +2764,7 @@ from (values
   ('kiểm thử hồi quy', 'software_testing', false, null),
   ('smoke test', 'software_testing', false, null),
   ('smoke testing', 'software_testing', false, null),
-  ('solid', 'solid', false, null),
+  ('solid', 'solid', true, '{"context": ["principles", "principle", "nguyên lý", "nguyên tắc", "oop", "design pattern", "design patterns", "clean code", "clean architecture", "hướng đối tượng", "object oriented", "dry", "kiss"], "forms": ["SOLID"], "reject": [], "veto": [], "window": 6}'),
   ('solid principles', 'solid', false, null),
   ('nguyên lý solid', 'solid', false, null),
   ('solidity', 'solidity', false, null),
@@ -2798,6 +2824,9 @@ from (values
   ('san/nas', 'storage_systems', false, null),
   ('ceph', 'storage_systems', false, null),
   ('storage system', 'storage_systems', false, null),
+  ('storybook', 'storybook', false, null),
+  ('storybook.js', 'storybook', false, null),
+  ('storybookjs', 'storybook', false, null),
   ('struts', 'struts', false, null),
   ('apache struts', 'struts', false, null),
   ('supabase', 'supabase', false, null),
@@ -3247,6 +3276,7 @@ begin
       ('message_queue', null),
       ('microcontroller', 'embedded'),
       ('microservices', null),
+      ('misa', null),
       ('mlflow', 'mlops'),
       ('mlops', null),
       ('mobile_testing', 'software_testing'),
@@ -3314,6 +3344,7 @@ begin
       ('rdbms', null),
       ('react', 'javascript'),
       ('react_native', 'javascript'),
+      ('react_query', 'javascript'),
       ('recommender', null),
       ('redis', null),
       ('redshift', null),
@@ -3363,6 +3394,7 @@ begin
       ('stakeholder_management', null),
       ('statistics', null),
       ('storage_systems', null),
+      ('storybook', null),
       ('struts', 'java'),
       ('supabase', null),
       ('superset', null),
