@@ -278,15 +278,28 @@ export function HrJdForm({
               : "Chỉnh nội dung, kỹ năng bắt buộc / ưu tiên hoặc trạng thái tin tuyển dụng."}
           </span>
         </div>
-        <Link
-          href="/hr/tin-tuyen-dung"
-          className={buttonVariants({ variant: "outline", size: "sm" })}
-          onClick={(e) => {
-            if (dirty && !window.confirm(LEAVE_PROMPT)) e.preventDefault();
-          }}
-        >
-          ← Danh sách tin tuyển dụng
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {jobId !== null && (
+            <Link
+              href={`/hr/tin-tuyen-dung/${jobId}/tai-cv`}
+              className={buttonVariants({ size: "sm" })}
+              onClick={(e) => {
+                if (dirty && !window.confirm(LEAVE_PROMPT)) e.preventDefault();
+              }}
+            >
+              Tải lô CV
+            </Link>
+          )}
+          <Link
+            href="/hr/tin-tuyen-dung"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+            onClick={(e) => {
+              if (dirty && !window.confirm(LEAVE_PROMPT)) e.preventDefault();
+            }}
+          >
+            ← Danh sách tin tuyển dụng
+          </Link>
+        </div>
       </div>
 
       {/* Bước 1: Dán hoặc tải file JD → gọi /jd/parse */}
