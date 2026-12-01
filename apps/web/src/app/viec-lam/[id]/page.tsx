@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft, ExternalLink, Gauge } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -6,6 +6,8 @@ import { cache } from "react";
 import { SaveJobButton } from "@/components/jobs/save-job-button";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/auth";
+import { seekerTools } from "@/lib/auth-rules";
+import { jdHref } from "@/lib/match-jd";
 import { getJobDetail, getJobRedirect, jdSections, type JobDetail, type JobSkill } from "@/lib/jobs/detail";
 import { LEVEL_LABEL, WORK_MODE_LABEL } from "@/lib/jobs/filters";
 import { JobProvenance } from "@/components/jobs/job-provenance";
@@ -61,11 +63,11 @@ export default async function JobDetailPage({ params }: PageProps<"/viec-lam/[id
 
   const { job, skills, complete } = result;
   const sections = jdSections(job);
-  const saved = await savedState(id);
+  const viewer = await viewerState(id);
 
   return (
     <Shell>
-      <JobHeader job={job} publicId={id} saved={saved} />
+      <JobHeader job={job} publicId={id} viewer={viewer} />
       <SkillTags skills={skills} />
 
       {sections.length > 0 ? (
@@ -110,20 +112,25 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** null = không hiện nút Lưu (khách, HR, admin, tài khoản chưa hoạt động). Lỗi đọc thì coi như chưa lưu. */
-async function savedState(publicId: string): Promise<boolean | null> {
-  const session = await getSession();
-  if (session?.role !== "seeker" || session.status !== "active") return null;
+type Viewer = { kind: "seeker"; saved: boolean } | { kind: "guest" } | { kind: "none" };
+
+/**
+ * Nút của người tìm việc trên trang tin: seeker thấy Lưu + Chấm độ khớp; khách thấy Chấm độ khớp (bấm thì
+ * đăng nhập rồi quay lại đúng tin); HR / admin không thấy. Lỗi đọc việc đã lưu thì coi như chưa lưu.
+ */
+async function viewerState(publicId: string): Promise<Viewer> {
+  const kind = seekerTools(await getSession());
+  if (kind !== "seeker") return { kind };
   const { data, error } = await (await createClient())
     .schema("api")
     .from("v_my_saved_jobs")
     .select("public_id")
     .eq("public_id", publicId)
     .maybeSingle();
-  return !error && data != null;
+  return { kind: "seeker", saved: !error && data != null };
 }
 
-function JobHeader({ job, publicId, saved }: { job: JobDetail; publicId: string; saved: boolean | null }) {
+function JobHeader({ job, publicId, viewer }: { job: JobDetail; publicId: string; viewer: Viewer }) {
   const meta = [
     job.company_name,
     job.provinces.length ? job.provinces.join(", ") : null,
@@ -185,14 +192,18 @@ function JobHeader({ job, publicId, saved }: { job: JobDetail; publicId: string;
 
       <div className="flex flex-wrap gap-2">
         {job.apply_url && <ApplyLink url={job.apply_url} />}
-        {saved != null && <SaveJobButton publicId={publicId} initialSaved={saved} size="default" />}
-        <span
-          className={cn(buttonVariants({ variant: "outline" }), "pointer-events-none opacity-50")}
-          aria-disabled="true"
-          title="Sắp có (Sprint 5)"
-        >
-          Chấm độ khớp với CV
-        </span>
+        {viewer.kind === "seeker" && <SaveJobButton publicId={publicId} initialSaved={viewer.saved} size="default" />}
+        {viewer.kind !== "none" && (
+          // S5-H06: mở Chấm độ khớp với tin này chọn sẵn. Khách: proxy chuyển đăng nhập rồi quay lại đúng link.
+          <Link
+            href={jdHref({ tab: "tin", jobId: publicId, cvId: null })}
+            className={buttonVariants({ variant: "outline" })}
+            title={viewer.kind === "guest" ? "Đăng nhập để chấm CV của bạn với tin này" : undefined}
+          >
+            <Gauge className="size-4" aria-hidden />
+            Chấm độ khớp với CV
+          </Link>
+        )}
       </div>
     </header>
   );

@@ -66,6 +66,16 @@ export function canAccess(session: SessionInfo, pathname: string): boolean {
   return allowed.includes(session.role);
 }
 
+/**
+ * Ai thấy công cụ của người tìm việc (Lưu việc, Chấm độ khớp) trên trang chi tiết tin (S5-H06):
+ * seeker đang hoạt động → dùng được; khách → vẫn thấy nút, bấm thì đăng nhập rồi quay lại; HR / admin /
+ * tài khoản chưa hoạt động → ẩn (proxy chặn các trang đó với vai trò khác).
+ */
+export function seekerTools(session: SessionInfo | null): "seeker" | "guest" | "none" {
+  if (!session) return "guest";
+  return session.role === "seeker" && session.status === "active" ? "seeker" : "none";
+}
+
 /** Chỉ nhận đường dẫn nội bộ cho tham số ?next=, chặn chuyển hướng sang trang ngoài. */
 export function safeNext(next: string | null | undefined): string | null {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
