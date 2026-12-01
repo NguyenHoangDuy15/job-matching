@@ -20,6 +20,7 @@ import {
   type MatchResult,
   type SkillMatched,
 } from "@/lib/match";
+import { jdHref } from "@/lib/match-jd";
 import { cn } from "@/lib/utils";
 
 /**
@@ -28,7 +29,18 @@ import { cn } from "@/lib/utils";
  * hạn nộp, Xem tin, Ứng tuyển ở trang gốc. `sample` = dữ liệu mẫu: tắt các link.
  * Nút Lưu (S4-H05): `saved` = tin đã có trong Việc đã lưu lúc tải trang.
  */
-export function MatchCard({ result: r, sample, saved }: { result: MatchResult; sample: boolean; saved: boolean }) {
+export function MatchCard({
+  result: r,
+  sample,
+  saved,
+  cvId,
+}: {
+  result: MatchResult;
+  sample: boolean;
+  saved: boolean;
+  /** CV đang chấm, để "Chấm chi tiết" mở Chấm độ khớp với đúng CV này (S5-H06). */
+  cvId: string;
+}) {
   const mode = r.work_mode !== "unknown" && r.work_mode in WORK_MODE_LABEL ? WORK_MODE_LABEL[r.work_mode as WorkMode] : null;
   const meta = [r.company, r.provinces.join(", ") || null, mode].filter(Boolean);
   const expiring = isExpiringSoon(r.valid_through);
@@ -68,6 +80,19 @@ export function MatchCard({ result: r, sample, saved }: { result: MatchResult; s
         ) : (
           <Link href={`/viec-lam/${r.public_id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
             Xem tin
+          </Link>
+        )}
+        {sample || !r.public_id ? (
+          <span className={cn(buttonVariants({ variant: "outline", size: "sm" }), "opacity-50")} title="Dữ liệu mẫu">
+            Chấm chi tiết
+          </span>
+        ) : (
+          <Link
+            href={jdHref({ tab: "tin", jobId: r.public_id, cvId })}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+            title="Mở Chấm độ khớp: báo cáo điểm và bảng kỹ năng còn thiếu của tin này"
+          >
+            Chấm chi tiết
           </Link>
         )}
         {r.apply_url &&

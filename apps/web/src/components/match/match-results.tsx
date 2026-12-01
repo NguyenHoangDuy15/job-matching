@@ -98,6 +98,7 @@ export function MatchResults({
                   result={r}
                   sample={source === "mock"}
                   saved={r.public_id != null && savedIds.includes(r.public_id)}
+                  cvId={request.cv_id}
                 />
               </li>
             ))}

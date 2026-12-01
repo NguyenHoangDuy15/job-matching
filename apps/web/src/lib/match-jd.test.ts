@@ -1,7 +1,7 @@
 // Chạy: npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowedRolesFor } from "./auth-rules.ts";
+import { allowedRolesFor, seekerTools } from "./auth-rules.ts";
 import {
   checkJdText,
   describeJdInput,
@@ -67,4 +67,22 @@ test("Chấm độ khớp chỉ dành cho người tìm việc", () => {
   assert.deepEqual(allowedRolesFor("/viec-da-luu"), ["seeker"]);
   assert.deepEqual(allowedRolesFor("/ho-so/tai-cv"), ["seeker"]);
   assert.equal(allowedRolesFor("/viec-lam/abc"), null);
+});
+
+test("nút Chấm độ khớp (S5-H06): seeker dùng được, khách thấy rồi đăng nhập, HR / admin ẩn; link đúng tin + CV", () => {
+  const s = (role: "seeker" | "hr" | "admin", status: "active" | "pending_hr" | "locked" = "active") => ({
+    userId: "u",
+    email: null,
+    role,
+    status,
+    orgId: null,
+  });
+  assert.equal(seekerTools(null), "guest");
+  assert.equal(seekerTools(s("seeker")), "seeker");
+  assert.equal(seekerTools(s("seeker", "locked")), "none");
+  assert.equal(seekerTools(s("hr")), "none");
+  assert.equal(seekerTools(s("admin")), "none");
+  // Trang tin: chỉ tin. Thẻ Top N: tin + CV đang chấm.
+  assert.equal(jdHref({ tab: "tin", jobId: JOB, cvId: null }), `/cham-do-khop?tin=${JOB}`);
+  assert.equal(jdHref({ tab: "tin", jobId: JOB, cvId: CV }), `/cham-do-khop?tin=${JOB}&cv=${CV}`);
 });
