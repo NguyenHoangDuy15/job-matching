@@ -4,6 +4,7 @@ import { FileText, Search, UploadCloud, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { JdReport } from "@/components/match-jd/jd-report";
+import { SkillGapTable } from "@/components/match-jd/skill-gap-table";
 import type { CvOption } from "@/components/match/match-filters";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -239,19 +240,22 @@ export function JdForm({
         {run?.status === "loading" && <ReportLoading />}
         {run?.status === "done" &&
           (run.outcome.ok ? (
-            <JdReport
-              data={run.outcome.data}
-              sample={run.outcome.source === "mock"}
-              elapsedMs={run.outcome.elapsedMs}
-              cvLabel={run.cvLabel}
-              saved={run.outcome.data.job.public_id != null && savedIds.includes(run.outcome.data.job.public_id)}
-              onOtherCv={() => backToForm(true)}
-              onOtherJd={() => {
-                clearResult();
-                if (tab === "tin") setJob(null);
-                backToForm(false);
-              }}
-            />
+            <div className="grid gap-4">
+              <JdReport
+                data={run.outcome.data}
+                sample={run.outcome.source === "mock"}
+                elapsedMs={run.outcome.elapsedMs}
+                cvLabel={run.cvLabel}
+                saved={run.outcome.data.job.public_id != null && savedIds.includes(run.outcome.data.job.public_id)}
+                onOtherCv={() => backToForm(true)}
+                onOtherJd={() => {
+                  clearResult();
+                  if (tab === "tin") setJob(null);
+                  backToForm(false);
+                }}
+              />
+              <SkillGapTable gap={run.outcome.data.gap} cvId={run.outcome.data.cv_id} />
+            </div>
           ) : (
             <Alert variant="destructive">
               <AlertTitle>{run.outcome.error.title}</AlertTitle>
