@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { PageShell, StatCard } from "@/components/home-cards";
+import { MatchHomeCard, PageShell, StatCard } from "@/components/home-cards";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getSession } from "@/lib/auth";
+import { homeMatchState, type HomeCvRow, type HomeMatchState } from "@/lib/home-match";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,16 @@ async function countOpenJobs(lastHours?: number): Promise<number | null> {
   }
   const { count, error } = await query;
   return error ? null : count;
+}
+
+/** Trạng thái CV cho thẻ Việc phù hợp (api.v_my_cvs, RLS chỉ trả CV của mình). null = không đọc được, ẩn thẻ. */
+async function matchState(): Promise<HomeMatchState | null> {
+  const { data, error } = await (await createClient())
+    .schema("api")
+    .from("v_my_cvs")
+    .select("id, mime, original_name, parse_status, is_primary, created_at")
+    .returns<HomeCvRow[]>();
+  return error ? null : homeMatchState(data ?? []);
 }
 
 const fmt = (n: number | null) => (n === null ? undefined : n.toLocaleString("vi-VN"));
@@ -70,14 +81,17 @@ export default async function HomePage() {
   }
 
   const name = session.email?.split("@")[0] ?? "bạn";
-  const newJobs = await countOpenJobs(24);
+  const [newJobs, match] = await Promise.all([
+    countOpenJobs(24),
+    session.role === "seeker" ? matchState() : Promise.resolve(null),
+  ]);
   return (
     <PageShell title={`Chào ${name}`}>
       <SearchBox />
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="Việc IT đang mở" value={jobsValue} hint="Từ các nguồn đang bật" />
         <StatCard label="Việc mới 24 giờ" value={fmt(newJobs)} hint="Tin thấy lần đầu trong 24 giờ qua" />
-        <StatCard label="Tải CV để nhận Top N việc phù hợp" hint="Sprint 3–4" soon />
+        {match && <MatchHomeCard state={match} />}
       </div>
     </PageShell>
   );
