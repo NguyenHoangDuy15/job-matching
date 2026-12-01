@@ -109,7 +109,7 @@ export function MatchResults({
 }
 
 /** JWT của phiên đăng nhập trên trình duyệt; `refresh` dùng khi API báo token hết hạn (401). */
-function browserAuth(): MatchAuth {
+export function browserAuth(): MatchAuth {
   const supabase = createClient();
   return {
     token: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
@@ -165,7 +165,7 @@ async function relogin() {
 }
 
 /** Lỗi: giữ nguyên lựa chọn ở thanh lọc, có Thử lại (429 khóa nút, đếm ngược). 401 tự chuyển đăng nhập. */
-function MatchErrorBox({ error, onRetry }: { error: MatchError; onRetry: () => void }) {
+export function MatchErrorBox({ error, onRetry }: { error: MatchError; onRetry: () => void }) {
   const [left, setLeft] = useState(error.waitSeconds ?? 0);
 
   useEffect(() => {

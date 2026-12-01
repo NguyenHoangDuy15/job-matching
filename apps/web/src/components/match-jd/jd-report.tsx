@@ -63,7 +63,7 @@ export function JdReport({
     <section aria-labelledby="jd-report-title" className="grid gap-4 rounded-lg border p-4">
       {sample && (
         <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
-          Đang hiện <b>dữ liệu mẫu</b> để dựng giao diện. Kết quả thật có khi nối API chấm một tin (S5-H04).
+          Đang hiện <b>dữ liệu mẫu</b>: máy này chưa đặt địa chỉ API chấm điểm (NEXT_PUBLIC_CV_API_URL).
         </p>
       )}
 

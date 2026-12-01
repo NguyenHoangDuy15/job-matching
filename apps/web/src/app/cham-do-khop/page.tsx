@@ -11,6 +11,7 @@ import { cvLabel } from "@/lib/cv-list";
 import { WORK_MODE_LABEL, type WorkMode } from "@/lib/jobs/filters";
 import { formatDay } from "@/lib/jobs/format";
 import { matchableCvs, pickCv } from "@/lib/match";
+import { parseSimulation } from "@/lib/match-errors";
 import { MATCH_JD_PATH, parseJdParams } from "@/lib/match-jd";
 import { createClient } from "@/lib/supabase/server";
 
@@ -58,7 +59,9 @@ function jobMeta(j: Pick<JobRow, "company_name" | "provinces" | "work_mode" | "v
 
 export default async function MatchJdPage({ searchParams }: PageProps<"/cham-do-khop">) {
   await requireAccess(MATCH_JD_PATH);
-  const params = parseJdParams(await searchParams);
+  const query = await searchParams;
+  const params = parseJdParams(query);
+  const simulate = parseSimulation(query["gia-lap"]); // S5-H04: giả lập lỗi ở lần chấm đầu
   const api = (await createClient()).schema("api");
 
   const [cvs, job, saved, history, savedAll] = await Promise.all([
@@ -160,6 +163,7 @@ export default async function MatchJdPage({ searchParams }: PageProps<"/cham-do-
         savedPicks={savedPicks}
         recentPicks={recentPicks}
         savedIds={savedAll.error ? [] : (savedAll.data ?? []).map((s) => s.public_id)}
+        simulate={simulate}
       />
     </PageShell>
   );
