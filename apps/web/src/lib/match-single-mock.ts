@@ -3,6 +3,7 @@
 import { SCORE_DISCLAIMER, scoreOf, weightsFor, type Components, type SkillMatched, type SkillMissing } from "./match.ts";
 import type { JdInput } from "./match-jd.ts";
 import type { SingleMatchResponse, SingleWarning } from "./match-single.ts";
+import type { GapExtra } from "./skill-gap.ts";
 
 /** Hồ sơ kỹ năng của CV mẫu: slug → mức bằng chứng. */
 const CV_SKILLS: Record<string, { name: string; evidence: SkillMatched["evidence"] }> = {
@@ -14,6 +15,31 @@ const CV_SKILLS: Record<string, { name: string; evidence: SkillMatched["evidence
   git: { name: "Git", evidence: "listed" },
   redis: { name: "Redis", evidence: "user_added" },
 };
+
+/** Câu trích từ CV mẫu (đã che PII) cho phần S5-D02: mục CV + câu. */
+const CV_SNIPPETS: Record<string, { section: string; text: string }> = {
+  java: { section: "experience", text: "Phát triển API thanh toán bằng Java 17 cho 2 triệu người dùng." },
+  "spring-boot": { section: "project", text: "Tách hệ thống cũ thành 3 dịch vụ Spring Boot, giảm thời gian triển khai." },
+  postgresql: { section: "experience", text: "Thiết kế lược đồ PostgreSQL và tối ưu truy vấn báo cáo." },
+  sql: { section: "experience", text: "Viết SQL tổng hợp doanh thu theo ngày cho phòng kế toán." },
+  docker: { section: "skills", text: "Kỹ năng: Java, Spring, Docker, Git" },
+  git: { section: "skills", text: "Kỹ năng: Java, Spring, Docker, Git" },
+};
+
+/** Tỉ lệ tin Backend đang mở có yêu cầu kỹ năng (giả lập mart.skill_weekly.share). */
+const SHARE: Record<string, number> = {
+  java: 0.61, "spring-boot": 0.47, postgresql: 0.33, sql: 0.44, docker: 0.52, redis: 0.29,
+  kafka: 0.31, kubernetes: 0.24, aws: 0.38, python: 0.27, react: 0.12, git: 0.35,
+};
+
+/** Câu đầu tiên trong JD có nhắc kỹ năng (mock); JD chọn tin / file thì dùng câu mẫu. */
+function jdSentence(text: string | null, re: RegExp, name: string): string {
+  if (text) {
+    const hit = text.split(/(?<=[.!?\n])\s+/).find((line) => re.test(line));
+    if (hit) return hit.trim().slice(0, 160);
+  }
+  return `…có kinh nghiệm làm việc với ${name} trong dự án thực tế…`;
+}
 
 /** Từ điển nhỏ để mock "trích kỹ năng" từ văn bản dán vào. */
 const DICT: { slug: string; name: string; re: RegExp }[] = [
@@ -88,7 +114,21 @@ export function mockSingleMatch(
   if (missingComps.length) warnings.push(warn("components_dropped", { k: 4 - missingComps.length }, { missing: missingComps }));
   if (!opts.cvConfirmed) warnings.push(warn("cv_not_confirmed"));
 
-  const { matched, missing } = matchSkills(jdSkills);
+  const base = matchSkills(jdSkills);
+  const jdText = input.kind === "text" ? input.text : null;
+  const extra = (slug: string, name: string): GapExtra => {
+    const d = DICT.find((x) => x.slug === slug);
+    const cv = CV_SNIPPETS[slug];
+    return {
+      jd_snippet: jdSentence(jdText, d?.re ?? new RegExp(name, "i"), name),
+      cv_snippet: cv?.text ?? null,
+      cv_section: cv?.section ?? null,
+      market_share: SHARE[slug] ?? null,
+      market_family: "Backend",
+    };
+  };
+  const matched = base.matched.map((m) => ({ ...m, ...extra(m.skill_id, m.skill) }));
+  const missing = base.missing.map((m) => ({ ...m, ...extra(m.skill_id, m.skill), cv_snippet: null, cv_section: null }));
   const isJob = input.kind === "job";
   const valid = new Date(now.getTime() + 15 * 86_400_000).toISOString().slice(0, 10);
 

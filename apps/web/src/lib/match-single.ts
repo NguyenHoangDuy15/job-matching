@@ -8,6 +8,7 @@ import {
   type SkillMatched,
   type SkillMissing,
 } from "./match.ts";
+import type { SkillGap } from "./skill-gap.ts";
 
 export type SingleWarningCode =
   | "no_skills"
@@ -35,8 +36,8 @@ export type SingleJob = {
   in_corpus: boolean;
 };
 
-/** S5-D02 bổ sung đoạn trích và % thị trường cho từng kỹ năng; S5-H03 hiện bảng. */
-export type SingleGap = { missing: SkillMissing[]; weak: SkillMatched[]; strong: SkillMatched[] };
+/** 3 nhóm kỹ năng; S5-D02 bổ sung đoạn trích và % thị trường cho từng kỹ năng (lib/skill-gap.ts). */
+export type SingleGap = SkillGap;
 
 export type SingleMatchResponse = {
   request_id: number | null;

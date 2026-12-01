@@ -167,7 +167,9 @@ export function JdReport({
               </span>
             </li>
           </ul>
-          <p className="text-xs text-muted-foreground">Bảng so từng kỹ năng với đoạn trích JD – CV ở bên dưới (S5-H03).</p>
+          <a href="#gap-title" className="text-xs text-primary underline underline-offset-2">
+            Xem bảng so từng kỹ năng
+          </a>
 
           {actJob ? (
             <div className="flex flex-wrap gap-2">
