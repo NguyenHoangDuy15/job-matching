@@ -63,7 +63,15 @@ Gửi đúng **một** trong `job_public_id`, `jd_text`, `file`.
       {"skill_id": "java", "skill": "Java", "level": "required", "group": "strong", "relation": "exact",
        "evidence": "strong", "jd_snippet": {"…": "…"}, "cv_snippet": {"…": "…"},
        "cv_section": "experience", "cv_section_vi": "Kinh nghiệm", "action": null}
-    ]
+    ],
+    "missing": [{"skill_id": "kafka", "skill": "Kafka", "level": "required",
+                 "jd_snippet": "…xây dựng hệ thống xử lý sự kiện với Kafka hoặc RabbitMQ…",
+                 "cv_snippet": null, "cv_section": null, "market_share": 0.236, "market_family": "Backend"}],
+    "weak": [{"skill_id": "docker", "skill": "Docker", "level": "required", "via": null,
+              "relation": "exact", "evidence": "listed", "jd_snippet": "Đóng gói và triển khai dịch vụ bằng Docker",
+              "cv_snippet": "Kỹ năng: Java, Spring, Docker, Git", "cv_section": "skills",
+              "market_share": 0.35, "market_family": "Backend"}],
+    "strong": [{"skill_id": "java", "…": "…"}]
   },
   "warnings": [{"code": "components_dropped", "missing": ["X"],
                 "message_vi": "Điểm chỉ dựa trên 3/4 thành phần, trọng số đã chia lại (tổng vẫn bằng 1)."}],
@@ -89,6 +97,7 @@ Gửi đúng **một** trong `job_public_id`, `jd_text`, `file`.
 | `items[].market_share` | % tin đang mở **trong nhóm nghề của tin** yêu cầu kỹ năng (`mart.skill_weekly`, tuần mới nhất). Rê chuột: `volume`/`n_open` tin, tuần `week`. `family_fallback = true`: nhóm nghề quá ít tin (< 20) hoặc JD dán không rõ nhóm → số của **mọi nhóm nghề**, ghi rõ trên UI. `null`: chưa có số liệu |
 | `items[].action` | Việc nên làm ở cột "Làm gì tiếp"; `null` với kỹ năng đã có bằng chứng |
 | `gap.family` | Nhóm nghề dùng tính % (0 = mọi nhóm nghề) |
+| `gap.missing / weak / strong` | **Dạng phẳng cho web S5-H03** (`lib/skill-gap.ts`, tên trường Thịnh chốt 01/12): cùng các dòng của `items`, cùng thứ tự. `jd_snippet` / `cv_snippet` là chuỗi, `cv_section` (`experience`, `projects`, `skills`…), `market_share` là số 0–1, `market_family` = tên nhóm nghề (`null` = số của mọi nhóm nghề), `via` = **tên** kỹ năng CV dùng để khớp. Cần vị trí tô vàng / `action` / số tin thì đọc `items` |
 | `warnings[]` | `no_skills` (AC US-20: "Không đủ thông tin kỹ năng"), `few_skills` (≤ 3 kỹ năng), `short_jd`, `components_dropped`, `cv_not_confirmed`, `job_closed`. Hiện `message_vi` |
 | `request_id` | Id lượt chấm (`app.match_requests`, `kind = seeker_single`), cho đường dẫn `/cham-do-khop/{request_id}`. `null` nếu ghi lịch sử lỗi (kết quả vẫn dùng được) |
 

@@ -162,10 +162,12 @@ def build_gap(
     tax,
     names: Mapping[str, str],
 ) -> dict:
-    """→ {"items": [...], "counts": {...}, "family": {...}} (JSON lưu app.match_results.gap)."""
+    """→ {"items", "counts", "family", "missing", "weak", "strong"} (JSON lưu
+    app.match_results.gap). missing / weak / strong = cùng các dòng của items, dạng phẳng (flat)."""
     fam_name = FAMILY_NAMES.get(family_id or 0, "mọi nhóm nghề")
     out = {"items": [], "counts": {"missing": 0, "weak": 0, "strong": 0},
-           "family": {"id": family_id or 0, "name": fam_name}}  # fmt: skip
+           "family": {"id": family_id or 0, "name": fam_name},
+           "missing": [], "weak": [], "strong": []}  # fmt: skip
     if match is None:
         return out
     cv_by_slug = {s["skill_id"]: s for s in cv_skills}
@@ -205,4 +207,24 @@ def build_gap(
 
     items.sort(key=order)
     out["items"] = items
+    for g in ("missing", "weak", "strong"):
+        out[g] = [flat(it) for it in items if it["group"] == g]
     return out
+
+
+def flat(it: dict) -> dict:
+    """Một dòng dạng phẳng cho web S5-H03 (lib/skill-gap.ts, tên trường Thịnh chốt 01/12):
+    `gap.missing / weak / strong`, snippet là chuỗi, market_share là số 0–1, market_family = tên
+    nhóm nghề (null = mọi nhóm nghề). `items[]` giữ bản đầy đủ (vị trí tô vàng, action…)."""
+    ms = it["market_share"]
+    row = {"skill_id": it["skill_id"], "skill": it["skill"], "level": it["level"]}
+    if it["group"] != "missing":
+        row.update(via=it["via_skill"], relation=it["relation"], evidence=it["evidence"])
+    row.update(
+        jd_snippet=(it["jd_snippet"] or {}).get("text"),
+        cv_snippet=(it["cv_snippet"] or {}).get("text"),
+        cv_section=it["cv_section"],
+        market_share=ms["share"] if ms else None,
+        market_family=ms["family"] if ms and ms["family_id"] else None,
+    )
+    return row
