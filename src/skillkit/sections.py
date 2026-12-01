@@ -126,7 +126,9 @@ def classify_line(line: str, lex: HeadingLexicon) -> tuple[Section, str] | None:
     if not body:
         return None
     head, sep, rest = body.partition(":")
-    key = fold(head).rstrip(" .-–")
+    # Bỏ ký hiệu / emoji cuối tiêu đề ("⭐ KEY REQUIREMENTS ⭐", "🔥 JOB DESCRIPTION 🔥" khi dán từ
+    # trang web; đầu dòng đã bỏ ở _strip_bullet) — S5-D06
+    key = re.sub(r"[\W_]+$", "", fold(head))
     if len(key.split()) > lex.max_heading_words:
         return None
     found = _match_heading(key, lex)

@@ -52,6 +52,12 @@ sections:
     - job requirements
     - qualifications
     - required qualifications
+    - key requirements
+    - job requirement
+    - skills & qualifications
+    - skills and qualifications
+    - your skills & qualifications
+    - your skills and qualifications
     - minimum qualifications
     - your skills and experience
     - skills and experience
@@ -75,6 +81,10 @@ sections:
     - good to have
     - preferred
     - preferred qualifications
+    - desirable qualifications
+    - desired qualifications
+    - desirable skills
+    - desirable
     - preferred skills
     - plus points
     - plus point
