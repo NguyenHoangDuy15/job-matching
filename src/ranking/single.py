@@ -140,7 +140,7 @@ class PreparedJd:
 
 def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
     """Văn bản JD (đã trích từ file nếu có) → mọi thứ cần để chấm. Không gọi mạng."""
-    from embedding.chunker import JobText, job_chunks
+    from embedding.chunker import JobText, approx_tokens, job_chunks
     from ingestion.seniority import from_title, from_years
     from ingestion.work_mode import mode_from_text
     from retrieval.bm25 import JobDoc, job_tokens
@@ -168,7 +168,9 @@ def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
         sections={k: cols.get(k) for k in ("description", "requirements", "preferred")},
         jd_text=None if any(cols.get(k) for k in ("description", "requirements")) else text,
     )  # fmt: skip
-    chunks = job_chunks(jt, count) if count else job_chunks(jt)
+    # Đếm token bằng ước lượng dư, KHÔNG để job_chunks tự nạp tokenizer bge-m3 (~400 MB): API
+    # trên Render chỉ có 512 MB, nạp tokenizer là bị kill (sự cố 01/12; như cv_chunk_list, match.py)
+    chunks = job_chunks(jt, count or approx_tokens)
     return PreparedJd(
         title=title, text=text, sha256=hashlib.sha256(text.encode()).hexdigest(),
         sections=cols, skills=skills, years_exp_min=years, seniority=seniority,

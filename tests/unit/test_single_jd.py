@@ -92,6 +92,20 @@ def test_pasted_jd_scored_against_corpus_and_saved_privately(make_client):
     assert "Server-Timing" in r.headers
 
 
+def test_pasted_jd_never_loads_tokenizer(make_client, monkeypatch):
+    """Sự cố 01/12: JD dán nạp tokenizer bge-m3 (~400 MB) → Render 512 MB bị kill. Đường API
+    phải đếm token bằng approx_tokens; gọi tới bge_m3_counter là lỗi."""
+    import embedding.chunker as chunker
+
+    def boom():
+        raise AssertionError("API không được nạp tokenizer bge-m3")
+
+    monkeypatch.setattr(chunker, "bge_m3_counter", boom)
+    client, _ = make_client(fake=SingleFake(), snapshot=_uuid_snapshot())
+    r = _single(client, jd_text=JD)
+    assert r.status_code == 200, r.text
+
+
 def test_file_upload_docx(make_client):
     from docx import Document
 
