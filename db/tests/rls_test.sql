@@ -1605,6 +1605,60 @@ delete from core.jobs where title like 'S6-H01 tin%' and duplicate_of is not nul
 delete from core.jobs where title like 'S6-H01 tin%';
 delete from mart.skill_weekly where job_family_id = 9;
 
+-- (S6-H02, migration 0029) Wilson 95% + nhãn xu hướng: kiểm tay 5 kỹ năng, nhóm nghề riêng 9, N = 100 mỗi tuần.
+--   Tuần trước: 100 tin "A" (đóng giữa tuần trước). Tuần này: 100 tin mới "B".
+--   kỹ năng      V trước → V này   Wilson trước      Wilson này        nhãn
+--   python        10 → 30         0,0552–0,1744     0,2189–0,3959     up (không chồng nhau)
+--   sql           40 → 15         0,3094–0,4980     0,0931–0,2328     down
+--   airflow       20 → 24         0,1334–0,2888     0,1669–0,3323     stable (chồng nhau)
+--   s6h02_hiem    12 → 5                                              insufficient (V này < 10), ẩn khỏi api
+--   s6h02_moi      5 → 25                                             insufficient (V trước < 10)
+--   Cận trên 0,3959 chỉ đúng với z²/2 = 1,9208; hằng số cũ 1,92 cho 0,3958.
+insert into ref.skills (slug, name, category_id) values
+  ('s6h02_hiem', 'Kỹ năng hiếm (test)', 1), ('s6h02_moi', 'Kỹ năng mới (test)', 1)
+on conflict (slug) do nothing;
+insert into ref.job_families (id, name) values (9, 'Test S6-H01') on conflict (id) do nothing;
+insert into core.jobs (title, title_norm, company_id, job_family_id, apply_url, first_seen_at, status, closed_at, close_reason)
+select 'S6-H02 A ' || g, 's6-h02 a ' || g, 1, 9, 'https://example.com/s6h02/a/' || g,
+       date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh') - interval '7 days', 'closed',
+       date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh') - interval '4 days', 'gone'
+  from generate_series(1, 100) g;
+insert into core.jobs (title, title_norm, company_id, job_family_id, apply_url, first_seen_at)
+select 'S6-H02 B ' || g, 's6-h02 b ' || g, 1, 9, 'https://example.com/s6h02/b/' || g,
+       date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh') + interval '1 day'
+  from generate_series(1, 100) g;
+insert into core.job_skills (job_id, skill_id, level)
+select j.id, s.id, 'required'
+  from (values ('python', 10, 30), ('sql', 40, 15), ('airflow', 20, 24), ('s6h02_hiem', 12, 5), ('s6h02_moi', 5, 25))
+       as k(slug, v_truoc, v_nay)
+  join ref.skills s on s.slug = k.slug
+  join generate_series(1, 100) g on true
+  join core.jobs j on (j.title = 'S6-H02 A ' || g and g <= k.v_truoc)
+                   or (j.title = 'S6-H02 B ' || g and g <= k.v_nay);
+select mart.backfill_skill_weekly(2);
+insert into results select 'Wilson 95%: python 30/100 = 0,2189–0,3959 (z²/2 = 1,9208)', ci_low || '|' || ci_high, '0.2189|0.3959'
+  from mart.skill_weekly
+ where week_start = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')::date and job_family_id = 9
+   and skill_id = (select id from ref.skills where slug = 'python');
+insert into results select 'nhãn 5 kỹ năng kiểm tay (python, sql, airflow, hiếm, mới)',
+  string_agg(s.slug || '=' || w.trend_label, ',' order by s.slug),
+  'airflow=stable,python=up,s6h02_hiem=insufficient,s6h02_moi=insufficient,sql=down'
+  from mart.skill_weekly w join ref.skills s on s.id = w.skill_id
+ where w.week_start = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')::date and w.job_family_id = 9;
+set role anon;
+insert into results select 'api.v_skill_weekly ẩn V < 10 (tuần này: hiếm V=5; tuần trước: mới V=5)',
+  count(*) filter (where skill_id = 's6h02_hiem' and week_start = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')::date)
+  || '|' || count(*) filter (where skill_id = 's6h02_moi' and week_start = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')::date - 7)
+  || '|' || count(*) filter (where skill_id = 'python' and week_start = date_trunc('week', now() at time zone 'Asia/Ho_Chi_Minh')::date),
+  '0|0|1'
+  from api.v_skill_weekly where job_family_id = 9;
+reset role;
+delete from core.job_skills where job_id in (select id from core.jobs where title like 'S6-H02 %');
+delete from core.jobs where title like 'S6-H02 %';
+delete from mart.skill_weekly
+ where job_family_id = 9 or skill_id in (select id from ref.skills where slug in ('s6h02_hiem', 's6h02_moi'));
+delete from ref.skills where slug in ('s6h02_hiem', 's6h02_moi');
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 
