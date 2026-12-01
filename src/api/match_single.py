@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
 import time
 import uuid
 from datetime import datetime
@@ -26,6 +25,11 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 
 from api.auth import User, current_user
+from api.jd_input import analyzer as _analyzer
+from api.jd_input import err as _err
+from api.jd_input import file_text as _file_text
+from api.jd_input import labeler as _labeler
+from api.jd_input import read_upload
 from api.match import (
     NOTE,
     _client,
@@ -41,7 +45,6 @@ from api.supabase import SupabaseError
 
 log = logging.getLogger("api.match_single")
 router = APIRouter()
-_LOCK = threading.Lock()
 
 
 class SingleJdJson(BaseModel):
@@ -50,29 +53,16 @@ class SingleJdJson(BaseModel):
     jd_text: str | None = None
 
 
-def _err(status: int, code: str, message_vi: str | None = None) -> HTTPException:
-    body = {"error": code}
-    if message_vi:
-        body["message_vi"] = message_vi
-    return HTTPException(status, body)
-
-
 async def _read_body(request: Request, settings: Settings) -> tuple[uuid.UUID, dict]:
     """→ (cv_id, {"job_public_id"} | {"jd_text"} | {"file": bytes, "filename"})."""
     ctype = request.headers.get("content-type", "")
     if ctype.startswith("multipart/form-data"):
         form = await request.form()
-        upload = form.get("file")
         try:
             cv_id = uuid.UUID(str(form.get("cv_id")))
         except ValueError:
             raise _err(400, "bad_input", "Thiếu hoặc sai cv_id.") from None
-        if upload is None or not hasattr(upload, "read"):
-            raise _err(400, "bad_input", "Chưa chọn file JD.")
-        data = await upload.read(settings.max_cv_bytes + 1)
-        if len(data) > settings.max_cv_bytes:
-            raise _err(413, "file_too_large", "File JD vượt quá 5 MB.")
-        return cv_id, {"file": data, "filename": upload.filename or "jd"}
+        return cv_id, await read_upload(form.get("file"), settings)
     try:
         body = SingleJdJson.model_validate(json.loads(await request.body() or b"{}"))
     except (ValueError, ValidationError):
@@ -85,48 +75,13 @@ async def _read_body(request: Request, settings: Settings) -> tuple[uuid.UUID, d
     return body.cv_id, {"jd_text": body.jd_text}
 
 
-def _file_text(data: bytes, filename: str) -> str:
-    from cvparser.extract import extract_document
-    from cvparser.extract.errors import MESSAGES_VI, ErrorCode
-
-    res = extract_document(data, filename=filename)
-    if res.status == "failed":
-        code = res.error.code
-        msg = MESSAGES_VI.get(ErrorCode(code), "Không đọc được file JD.")
-        msg = msg.replace("file CV", "file JD").replace("CV có vẻ", "File có vẻ")
-        status = 413 if code == "too_large" else 422
-        raise _err(status, code, msg)
-    return res.text
-
-
-def _labeler(state):
-    """SkillLabeler dùng chung (cùng bộ gắn nhãn khi crawl), nạp một lần."""
-    with _LOCK:
-        lab = getattr(state, "single_labeler", None)
-        if lab is None:
-            from skillkit.levels.pipeline import SkillLabeler
-
-            lab = state.single_labeler = SkillLabeler.default()
-        return lab
-
-
-def _analyzer(state):
-    with _LOCK:
-        a = getattr(state, "single_analyzer", None)
-        if a is None:
-            from retrieval.text import Analyzer
-
-            a = state.single_analyzer = Analyzer()
-        return a
-
-
 def _single(request: Request, cv_id: uuid.UUID, src: dict, user: User, settings: Settings):
     from ranking.components import load_ranker_config
-    from ranking.rank import SignalsCache, job_skill_names, signals
+    from ranking.gap import build_gap
+    from ranking.rank import SignalsCache, job_skill_names, signals, skill_rows
     from ranking.single import (
         JdError,
         _warn,
-        gap,
         prepare_jd,
         score_external,
         score_in_corpus,
@@ -214,7 +169,29 @@ def _single(request: Request, cv_id: uuid.UUID, src: dict, user: User, settings:
             job = jd.as_meta()
 
         names = {**job_skill_names([job]), **cv_input.skill_names}
-        g = gap(scored, names)
+        t = time.perf_counter()
+        if jd is not None:
+            jd_evidence = jd.evidence
+        else:
+            lookup = getattr(state.matcher_db, "job_skill_evidence", None) if hasattr(
+                state, "matcher_db") else None  # fmt: skip
+            try:
+                jd_evidence = lookup(job.id) if lookup else {}
+            except Exception:  # noqa: BLE001 — thiếu đoạn trích JD không chặn kết quả
+                log.exception("đọc đoạn trích JD lỗi job_id=%s", job.id)
+                jd_evidence = {}
+        g = build_gap(
+            scored.match if scored else None,
+            jd_evidence=jd_evidence,
+            cv_skills=cv.get("skills") or [],
+            cv_sections=cv.get("sections") or {},
+            family_id=job.family_id,
+            market=snapshot.market,
+            tax=tax,
+            names=names,
+        )
+        timings["gap"] = _ms(t)
+        matched, missing = skill_rows(scored.match if scored else None, names)
         warns = warnings_for(jd, scored, bool(cv.get("profile_confirmed_at")))
         if job_meta_row is not None:
             warns.insert(0, _warn("job_closed"))
@@ -227,8 +204,8 @@ def _single(request: Request, cv_id: uuid.UUID, src: dict, user: User, settings:
             if scored
             else {},
             "explanation": scored.explanation if scored else "Không đủ thông tin để chấm.",
-            "skills_matched": g["strong"] + g["weak"],
-            "skills_missing": g["missing"],
+            "skills_matched": matched,
+            "skills_missing": missing,
             "gap": g,
         }
         latency_ms = int((time.perf_counter() - t0) * 1000)

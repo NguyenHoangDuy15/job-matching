@@ -76,6 +76,7 @@ def label_skills(store) -> bool:
             rows.update({r[0]: r for r in changed})
         stats = label_and_write(conn, labeler, list(rows.values()))
         conn.commit()
+        families = _update_families(conn, list(rows) + changed_ids)
     except Exception as exc:  # không để bước phụ làm hỏng lượt nạp tin
         conn.rollback()
         _log(f"  ✗ gắn kỹ năng lỗi: {exc!r}")
@@ -85,9 +86,24 @@ def label_skills(store) -> bool:
         f"== kỹ năng ({version}, {tier2}) ==\n"
         f"  tin đổi trong lượt: {len(changed_ids)} · đã gắn: {stats.get('tin', 0)} tin · "
         f"bắt buộc {stats.get('required', 0)} · ưu tiên {stats.get('preferred', 0)} · "
-        f"chỉ nhắc {stats.get('mentioned', 0)}"
+        f"chỉ nhắc {stats.get('mentioned', 0)} · nhóm nghề cập nhật {families}"
     )
     return True
+
+
+def _update_families(conn, ids: list[int]) -> int:
+    """S5-D02: nhóm nghề cần kỹ năng bắt buộc (tiêu đề chung chung) nên chạy sau khi gắn kỹ năng;
+    cũng lấp các tin chưa có nhóm. Lỗi ở đây không làm hỏng bước gắn kỹ năng."""
+    from ingestion.job_family import update_families
+
+    try:
+        n = update_families(conn, ids)
+        conn.commit()
+        return n
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        _log(f"  ✗ gắn nhóm nghề lỗi: {exc!r}")
+        return 0
 
 
 def embed(store) -> bool:

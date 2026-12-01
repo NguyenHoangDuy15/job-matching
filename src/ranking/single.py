@@ -31,14 +31,14 @@ PASTE_ID = -1  # id giả cho JD ngoài kho trong JobMeta (không trùng id th�
 
 _YEARS = [  # (mẫu, nhóm số) — lấy số NHỎ NHẤT của khoảng "2–4 năm", "3+ years"
     re.compile(
-        r"(?:ít nhất|tối thiểu|trên|từ|hơn|>=?|≥)?\s*(\d+(?:[.,]\d+)?)\s*(?:\+|\s*[-–~]\s*"
-        r"\d+(?:[.,]\d+)?)?\s*(?:năm|years?|yrs?)\b(?:[^.\n]{0,40}?)(?:kinh nghiệm|"
+        r"(?:ít nhất|tối thiểu|trên|từ|hơn|>=?|≥)?\s*(\d+(?:[.,]\d+)?)\s*(?:\+|\s*(?:[-–~]|đến|to)"
+        r"\s*(\d+(?:[.,]\d+)?))?\s*(?:năm|years?|yrs?)\b(?:[^.\n]{0,40}?)(?:kinh nghiệm|"
         r"experience|kn\b)",
         re.IGNORECASE,
     ),  # fmt: skip
     re.compile(
-        r"(?:kinh nghiệm|experience)[^.\n\d]{0,30}?(\d+(?:[.,]\d+)?)\s*(?:\+|\s*[-–~]\s*"
-        r"\d+(?:[.,]\d+)?)?\s*(?:năm|years?|yrs?)\b",
+        r"(?:kinh nghiệm|experience)[^.\n\d]{0,30}?(\d+(?:[.,]\d+)?)\s*(?:\+|\s*(?:[-–~]|đến|to)"
+        r"\s*(\d+(?:[.,]\d+)?))?\s*(?:năm|years?|yrs?)\b",
         re.IGNORECASE,
     ),  # fmt: skip
 ]
@@ -78,15 +78,28 @@ def clean_jd_text(text: str) -> str:
 def years_from_jd(text: str) -> float | None:
     """Số năm kinh nghiệm TỐI THIỂU JD yêu cầu: '3+ years experience' → 3, 'từ 2–4 năm kinh
     nghiệm' → 2, 'không yêu cầu kinh nghiệm' → 0. Không thấy → None (X không áp dụng)."""
-    if _NO_EXP.search(text):
-        return 0.0
-    found = []
+    return years_range_from_jd(text)[0]
+
+
+def years_range_from_jd(
+    text: str, pick: str = "min"
+) -> tuple[float | None, float | None, tuple[int, int] | None]:
+    """(tối thiểu, tối đa, vị trí đoạn khớp) — '2–4 năm' → (2, 4), '3+ năm' → (3, None).
+    Nhiều lần nhắc: `pick="min"` lấy lần có số nhỏ nhất (X khi chấm điểm, như S5-D01);
+    `pick="max"` lấy lần lớn nhất — "10+ năm, trong đó 4+ năm kiến trúc" → 10: ứng viên phải đạt
+    mọi mức JD nêu (form HR, S5-D03)."""
+    if m := _NO_EXP.search(text):
+        return 0.0, None, m.span()
+    best = None
     for pat in _YEARS:
         for m in pat.finditer(text):
-            v = float(m.group(1).replace(",", "."))
-            if 0 < v <= 20:
-                found.append(v)
-    return min(found) if found else None
+            lo = float(m.group(1).replace(",", "."))
+            hi = float(m.group(2).replace(",", ".")) if m.group(2) else None
+            if not 0 < lo <= 20 or (hi is not None and not lo <= hi <= 30):
+                continue
+            if best is None or (lo < best[0] if pick == "min" else lo > best[0]):
+                best = (lo, hi, m.span())
+    return best if best else (None, None, None)
 
 
 def text_from_columns(
@@ -130,12 +143,16 @@ class PreparedJd:
     tokens: list[str]
     chunks: list = field(default_factory=list)  # embedding.chunker.Chunk
     section_method: str = "fallback"
+    evidence: dict = field(default_factory=dict)  # slug → câu JD chứa kỹ năng (S5-D02)
+    family_id: int | None = None  # None: không rõ nhóm nghề → so với mọi nhóm nghề
+    labels: tuple = ()  # mọi JobSkill bộ gắn kỹ năng trả (cả "mentioned"), cho /jd/parse
+    family_method: str = "other"
 
     def as_meta(self) -> JobMeta:
         return JobMeta(id=PASTE_ID, public_id=None, title=self.title, company=None,
                        work_mode=self.work_mode, valid_through=None, apply_url=None,
                        years_exp_min=self.years_exp_min, skills=self.skills,
-                       seniority=self.seniority)  # fmt: skip
+                       seniority=self.seniority, family_id=self.family_id)  # fmt: skip
 
 
 def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
@@ -156,6 +173,10 @@ def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
         for r in sorted(rows, key=lambda r: (r.level != "required", r.skill_id))
         if r.level in ("required", "preferred")
     )
+    from ingestion.job_family import infer_job_family
+
+    fam, fam_method = infer_job_family(title, [s for s, _, lvl in skills if lvl == "required"])
+    evidence = {r.skill_id: r.evidence for r in rows if r.level in ("required", "preferred")}
     years = years_from_jd(text)
     seniority = from_title(title) or from_years(years)
     work_mode = mode_from_text(text) or "onsite"
@@ -175,7 +196,9 @@ def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
         title=title, text=text, sha256=hashlib.sha256(text.encode()).hexdigest(),
         sections=cols, skills=skills, years_exp_min=years, seniority=seniority,
         work_mode=work_mode, tokens=job_tokens(doc, analyzer), chunks=chunks,
-        section_method=secs.method,
+        section_method=secs.method, evidence=evidence,
+        family_id=None if fam_method == "other" else fam, labels=tuple(rows),
+        family_method=fam_method,
     )  # fmt: skip
 
 
@@ -256,15 +279,3 @@ def warnings_for(jd: PreparedJd | None, scored: ScoredJob | None, cv_confirmed: 
     if not cv_confirmed:
         out.append(_warn("cv_not_confirmed"))
     return out
-
-
-def gap(scored: ScoredJob | None, names: dict[str, str]) -> dict:
-    """Bảng kỹ năng 3 nhóm (S5-H03): còn thiếu / chưa thể hiện rõ (chỉ liệt kê) / có bằng chứng."""
-    from ranking.rank import skill_rows
-
-    if scored is None or scored.match is None:
-        return {"missing": [], "weak": [], "strong": []}
-    matched, missing = skill_rows(scored.match, names)
-    strong = [m for m in matched if m["evidence"] == "strong" and m["relation"] == "exact"]
-    weak = [m for m in matched if m not in strong]
-    return {"missing": missing, "weak": weak, "strong": strong}

@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from api.cv import router as cv_router
+from api.jd_parse import router as jd_parse_router
 from api.match import router as match_router
 from api.match_single import router as match_single_router
 from api.metrics import MetricsMiddleware, MetricsRecorder
@@ -79,6 +80,7 @@ app.add_middleware(MetricsMiddleware)  # thêm sau cùng = bọc ngoài cùng, �
 app.include_router(cv_router)
 app.include_router(match_router)
 app.include_router(match_single_router)
+app.include_router(jd_parse_router)
 
 
 @app.exception_handler(HTTPException)
