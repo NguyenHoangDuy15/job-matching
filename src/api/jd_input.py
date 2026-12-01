@@ -62,4 +62,3 @@ def analyzer(state):
 
             a = state.single_analyzer = Analyzer()
         return a
-
