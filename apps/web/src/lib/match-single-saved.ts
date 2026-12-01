@@ -1,6 +1,6 @@
 // Mở lại một lượt Chấm độ khớp đã lưu (S5-H05 · US-20 · wireframe_match_jd màn 5).
 // Đọc: api.get_single_match(id) (migration 0022) cho trang /cham-do-khop/{id};
-// danh sách: api.v_my_single_history (migration 0026). Import có đuôi .ts để `node --test` chạy được.
+// danh sách: api.v_my_single_history (migration 0027). Import có đuôi .ts để `node --test` chạy được.
 import { SCORE_DISCLAIMER, type ComponentKey, type Components } from "./match.ts";
 import type { SingleMatchResponse, SingleWarning } from "./match-single.ts";
 import type { SkillGap } from "./skill-gap.ts";

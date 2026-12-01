@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * "10 lần chấm gần nhất" dưới form Chấm độ khớp (S5-H05 · wireframe_match_jd màn 5).
- * `rows` = api.v_my_single_history; null = view chưa có (migration 0026 chưa chạy) hoặc đọc lỗi: ẩn mục.
+ * `rows` = api.v_my_single_history; null = view chưa có (migration 0027 chưa chạy) hoặc đọc lỗi: ẩn mục.
  * `cvLabels`: id CV → tên hiện (★ CV chính).
  */
 export function JdHistory({ rows, cvLabels }: { rows: SingleHistoryRow[] | null; cvLabels: Record<string, string> }) {

@@ -1,5 +1,5 @@
 -- =====================================================================================
---  Migration 0026 — Lịch sử Chấm độ khớp (S5-H05, US-20)
+--  Migration 0027 — Lịch sử Chấm độ khớp (S5-H05, US-20)
 --  api.v_my_single_history: 10 lượt chấm CV với MỘT JD gần nhất của người đang đăng nhập
 --  (kind = seeker_single, ghi bởi api.save_single_match ở 0022), mỗi dòng một lượt, để trang
 --  /cham-do-khop hiện "10 lần chấm gần nhất" và mở lại /cham-do-khop/{id} (api.get_single_match).

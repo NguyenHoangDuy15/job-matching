@@ -93,7 +93,7 @@ export default async function MatchJdPage({ searchParams }: PageProps<"/cham-do-
       .returns<HistoryResults[]>(),
     // Mọi tin đã lưu (kể cả đã đóng) để nút Lưu trong báo cáo hiện đúng trạng thái (S5-H02).
     api.from("v_my_saved_jobs").select("public_id").returns<{ public_id: string }[]>(),
-    // S5-H05: 10 lần chấm gần nhất (migration 0026). View chưa có / lỗi thì ẩn mục lịch sử.
+    // S5-H05: 10 lần chấm gần nhất (migration 0027). View chưa có / lỗi thì ẩn mục lịch sử.
     api
       .from("v_my_single_history")
       .select("id, cv_id, created_at, score_h, job_public_id, job_origin, job_title, company_name, job_is_open")
