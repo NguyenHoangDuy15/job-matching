@@ -89,3 +89,15 @@ uv run python scripts/build_label_pool.py agree   # → reports/en04_human_check
 - Cặp lệch ≥ 2 bậc: bàn lại theo hướng dẫn v1, ghi quyết định vào ghi chú.
 
 Sau đó mới merge PR #732, đóng #536 và cập nhật mục "Còn lại" của `reports/s4_d08_label_pool.md`.
+
+### Kết quả kiểm lần 1 (04/12/2026, `reports/en04_human_check.md`)
+
+- **Duy, 60 cặp kiểm** (bỏ 5 nhãn chấm dưới 5 giây, còn 55): kappa bậc hai với Claude 0,63.
+- **Thịnh, 62 cặp**: kappa bậc hai với Claude 0,664. Thịnh chấm cao hơn Claude trung bình 0,32
+  bậc, tức Claude chấm chặt tay hơn.
+- **Tùng, 62 cặp**: chỉ **14 cặp hợp lệ**. 48 cặp còn lại chấm dưới 2 giây mỗi cặp và đều là
+  nhãn 2, tức chưa đọc CV và JD, nên `agree` tự bỏ. Kappa Tùng–Thịnh trên 14 cặp là 0,857, nhưng
+  quá ít cặp nên **chưa kết luận được**.
+- **Còn lại:** Tùng chấm lại 48 cặp. Trên trang `label_tung_chong.html`, bấm `←` / `→` hoặc nút
+  "Cặp chưa chấm" để sửa từng cặp, đọc kỹ (20–40 giây mỗi cặp). Xong thì tải JSONL, gửi lại Duy và
+  chạy `agree`. Kappa Tùng–Thịnh từ 0,6 trở lên (≥ 30 cặp) thì merge #735 và đóng #536.
