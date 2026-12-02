@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {
   buildCandidateEvidenceGroups,
   clipEvidence,
+  formatRetentionDate,
   hrCandidateFileHref,
+  hrKeepErrorMessage,
 } from "./candidate-detail.ts";
 
 test("clipEvidence: chuẩn hóa khoảng trắng và cắt gọn khi vượt giới hạn độ dài", () => {
@@ -71,4 +73,15 @@ test("hrCandidateFileHref: dựng đúng đường dẫn xem và tải CV gốc"
     hrCandidateFileHref(3, "c1000000-0000-0000-0000-000000000001", true),
     "/hr/tin-tuyen-dung/3/ung-vien/c1000000-0000-0000-0000-000000000001/tep?tai=1",
   );
+});
+
+test("formatRetentionDate và hrKeepErrorMessage: định dạng ngày tự xóa và dịch lỗi 0039", () => {
+  assert.equal(formatRetentionDate("2026-12-31"), "31/12/2026");
+  assert.equal(formatRetentionDate("2027-01-05T00:00:00Z"), "05/01/2027");
+  assert.equal(formatRetentionDate(null), null);
+  assert.equal(formatRetentionDate("invalid"), null);
+
+  assert.match(hrKeepErrorMessage({ code: "42501" }), /quyền/);
+  assert.match(hrKeepErrorMessage({ code: "P0002" }), /Không tìm thấy/);
+  assert.match(hrKeepErrorMessage({ code: "PGRST202" }), /0039/);
 });

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { isUuid } from "@/lib/cv";
+import { hrKeepErrorMessage } from "@/lib/hr/candidate-detail";
 import { hrRequestErrorMessage, validateHrFields, type HrFields } from "@/lib/hr/hr-request";
 import {
   hrSaveJobErrorMessage,
@@ -263,5 +264,39 @@ export async function reviewHrCandidateAction(input: {
     status: isReviewStatus(out?.status) ? out.status : input.status,
     note: typeof out?.note === "string" ? out.note : null,
     updatedAt: typeof out?.updated_at === "string" ? out.updated_at : null,
+  };
+}
+
+export type SetHrCvKeepResult =
+  | { ok: true; keep: boolean; deleteAfter: string | null }
+  | { ok: false; error: string };
+
+/** HR bật/tắt giữ lại CV (keep = true không bị xóa tự động sau 30 ngày) qua api.hr_set_cv_keep (S6-T08). */
+export async function setHrCvKeepAction(input: {
+  jobId: number;
+  cvId: string;
+  keep: boolean;
+}): Promise<SetHrCvKeepResult> {
+  if (!isSupabaseConfigured) {
+    return { ok: false, error: NOT_CONFIGURED.error! };
+  }
+  if (!Number.isSafeInteger(input.jobId) || input.jobId <= 0 || !isUuid(input.cvId)) {
+    return { ok: false, error: "Không tìm thấy CV thuộc công ty bạn." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.schema("api").rpc("hr_set_cv_keep", {
+    p_cv_id: input.cvId,
+    p_keep: Boolean(input.keep),
+  });
+  if (error) return { ok: false, error: hrKeepErrorMessage(error) };
+
+  const out = data as { keep?: boolean; delete_after?: string | null } | null;
+  revalidatePath(`/hr/tin-tuyen-dung/${input.jobId}/ung-vien/${input.cvId}`);
+  revalidatePath(`/hr/tin-tuyen-dung/${input.jobId}/ung-vien`);
+  return {
+    ok: true,
+    keep: typeof out?.keep === "boolean" ? out.keep : Boolean(input.keep),
+    deleteAfter: typeof out?.delete_after === "string" ? out.delete_after : null,
   };
 }

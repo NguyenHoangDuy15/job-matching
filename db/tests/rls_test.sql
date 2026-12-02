@@ -2272,6 +2272,86 @@ exception when others then
 end $$;
 reset role;
 
+-- Test nhóm 19 (S6-T08, migration 0039): retention cleanup an toàn & api.hr_set_cv_keep
+-- Tạo 2 CV hết hạn của công ty A: 1 giữ lại (keep = true), 1 không giữ (keep = false)
+insert into app.cvs (id, org_id, job_id, storage_path, file_sha256, mime, size_bytes,
+                     parse_status, keep, delete_after)
+values
+  ('c1000000-0000-0000-0000-000000000091'::uuid, '10000000-0000-0000-0000-00000000000a'::uuid, 3,
+   'org/10000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000091.pdf',
+   repeat('91', 32), 'application/pdf', 1000, 'parsed', false, current_date - 2),
+  ('c1000000-0000-0000-0000-000000000092'::uuid, '10000000-0000-0000-0000-00000000000a'::uuid, 3,
+   'org/10000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000092.pdf',
+   repeat('92', 32), 'application/pdf', 1000, 'parsed', false, current_date - 2);
+
+-- HR A bật keep = true cho CV 91
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+insert into results select 'S6-T08 hr_set_cv_keep: HR A bật keep=true cho CV công ty A',
+  (api.hr_set_cv_keep('c1000000-0000-0000-0000-000000000091'::uuid, true) ->> 'keep'), 'true';
+-- authenticated không được gọi hàm worker nội bộ
+do $$
+declare v_state text;
+begin
+  perform app.enqueue_expired_cvs();
+  insert into results values ('S6-T08 enqueue_expired_cvs: authenticated bị chặn', 'ok', '42501');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-T08 enqueue_expired_cvs: authenticated bị chặn', v_state, '42501');
+end $$;
+reset role;
+
+-- HR B không đổi được keep trên CV của công ty A
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000c","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000b"}';
+do $$
+declare v_state text;
+begin
+  perform api.hr_set_cv_keep('c1000000-0000-0000-0000-000000000091'::uuid, false);
+  insert into results values ('S6-T08 hr_set_cv_keep: HR B không sửa được keep của A', 'ok', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-T08 hr_set_cv_keep: HR B không sửa được keep của A', v_state, 'P0002');
+end $$;
+reset role;
+
+-- Seeker không gọi được hr_set_cv_keep
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+do $$
+declare v_state text;
+begin
+  perform api.hr_set_cv_keep('c1000000-0000-0000-0000-000000000091'::uuid, false);
+  insert into results values ('S6-T08 hr_set_cv_keep: seeker bị chặn', 'ok', '42501');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-T08 hr_set_cv_keep: seeker bị chặn', v_state, '42501');
+end $$;
+reset role;
+
+-- Truy vấn cleanup loại bỏ CV keep = true (91) và chỉ chọn CV keep = false hết hạn (92)
+insert into results select 'S6-T08 list_expired_cvs_for_cleanup: loại keep=true, chọn keep=false hết hạn',
+  (exists (select 1 from app.list_expired_cvs_for_cleanup(200) where cv_id = 'c1000000-0000-0000-0000-000000000091'::uuid))::text
+  || '|' ||
+  (exists (select 1 from app.list_expired_cvs_for_cleanup(200) where cv_id = 'c1000000-0000-0000-0000-000000000092'::uuid))::text,
+  'false|true';
+
+-- complete_cv_retention_delete: từ chối xóa keep=true, xóa keep=false hết hạn, chạy lần 2 idempotent
+insert into results select 'S6-T08 complete_cv_retention_delete: giữ keep=true, xóa keep=false, idempotent',
+  app.complete_cv_retention_delete(
+    'c1000000-0000-0000-0000-000000000091'::uuid,
+    'org/10000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000091.pdf'
+  )::text || '|' ||
+  app.complete_cv_retention_delete(
+    'c1000000-0000-0000-0000-000000000092'::uuid,
+    'org/10000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000092.pdf'
+  )::text || '|' ||
+  app.complete_cv_retention_delete(
+    'c1000000-0000-0000-0000-000000000092'::uuid,
+    'org/10000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000092.pdf'
+  )::text,
+  'false|true|false';
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 

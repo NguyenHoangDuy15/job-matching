@@ -100,6 +100,32 @@ export function hrCandidateFileHref(jobId: number, cvId: string, download = fals
   return `/hr/tin-tuyen-dung/${jobId}/ung-vien/${cvId}/tep${download ? "?tai=1" : ""}`;
 }
 
+/** Định dạng ngày YYYY-MM-DD của cột delete_after sang dd/MM/yyyy. */
+export function formatRetentionDate(isoDate: string | null | undefined): string | null {
+  if (!isoDate) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate.trim());
+  if (!m) return null;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+/** Dịch lỗi RPC api.hr_set_cv_keep (migration 0039). */
+export function hrKeepErrorMessage(
+  err: { code?: string | null; message?: string | null } | null | undefined,
+): string {
+  switch (err?.code) {
+    case "42501":
+      return "Bạn không có quyền thay đổi chế độ lưu trữ cho CV này.";
+    case "22023":
+      return "Yêu cầu giữ lại CV không hợp lệ.";
+    case "P0002":
+      return "Không tìm thấy CV thuộc công ty bạn.";
+    case "PGRST202":
+      return "Database chưa có migration 0039 (api.hr_set_cv_keep). Báo nhóm chạy migration rồi thử lại.";
+    default:
+      return "Chưa cập nhật được chế độ lưu trữ CV, hãy thử lại.";
+  }
+}
+
 function sortRows(rows: EvidenceRow[]): EvidenceRow[] {
   return [...rows].sort((a, b) => {
     const reqCmp = (a.reqLevel === "required" ? 0 : 1) - (b.reqLevel === "required" ? 0 : 1);

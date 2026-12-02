@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { HrCandidateReview } from "@/components/hr/hr-candidate-review";
+import { HrCvKeepToggle } from "@/components/hr/hr-cv-keep-toggle";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { cvExtension } from "@/lib/cv";
@@ -221,6 +222,14 @@ export function HrCandidateDetail({
               </p>
             </>
           )}
+
+          {/* S6-T08: Chính sách lưu trữ 30 ngày & bật/tắt giữ lại CV */}
+          <HrCvKeepToggle
+            jobId={job.id}
+            cvId={candidate.cv_id}
+            initialKeep={candidate.keep}
+            deleteAfter={candidate.delete_after}
+          />
         </section>
       </div>
     </div>
