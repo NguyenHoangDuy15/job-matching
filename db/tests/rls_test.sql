@@ -2171,6 +2171,41 @@ exception when insufficient_privilege then
 end $$;
 reset role;
 
+-- Test nhóm 16b (S6-D01, migration 0041): lưu corpus_size = số tin trong kho, đầu vào đủ hồ sơ CV
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+insert into results select 'S6-D01 hr_save_rank_results: lưu corpus_size của kho tin',
+  (api.hr_save_rank_results(
+    3, '{"K":0.25,"M":0.35,"E":0.30,"X":0.10}'::jsonb, 'hr-rank-v2+test', 40,
+    jsonb_build_array(
+      jsonb_build_object('cv_id', 'c1000000-0000-0000-0000-000000000001', 'score_h', 84.5, 'k', 0.8, 'm', 0.9, 'e', null, 'x', 1.0)
+    ), 1234
+  ) ->> 'corpus_size'), '1234';
+insert into results select 'S6-D01 v_hr_ranked_candidates: ranked_total = số CV, corpus_size = số tin',
+  min(ranked_total)::text || '|' || min(corpus_size)::text || '|' || min(engine_version),
+  '1|1234|hr-rank-v2+test'
+  from api.v_hr_ranked_candidates where job_id = 3;
+insert into results select 'S6-D01 hr_get_rank_inputs: CV có sections, kỹ năng khóa skill_id, JD có work_mode',
+  (d -> 'job' ? 'work_mode')::text || '|' ||
+  (d -> 'candidates' -> 0 ? 'sections')::text || '|' ||
+  (not (d -> 'candidates' -> 0 ? 'text_redacted'))::text,
+  'true|true|true'
+  from (select api.hr_get_rank_inputs(3) as d) x;
+reset role;
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000c","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000b"}';
+do $$
+declare v_state text;
+begin
+  perform api.hr_get_rank_inputs(3);
+  insert into results values ('S6-D01 hr_get_rank_inputs: HR B không đọc JD/CV của A', 'ok', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-D01 hr_get_rank_inputs: HR B không đọc JD/CV của A', v_state, 'P0002');
+end $$;
+reset role;
+
 -- Test nhóm 17 (S6-T05, migration 0037): chi tiết ứng viên & đối chiếu file gốc, cô lập theo công ty
 set role authenticated;
 set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';

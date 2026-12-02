@@ -1,63 +1,37 @@
-"""Chấm và xếp hạng một lô ứng viên (tối đa 50 CV đã parsed) cho một JD của HR (S6-T04, US-25).
+"""Chấm và xếp hạng một lô ứng viên (tối đa 50 CV đã parsed) cho một JD của HR (S6-T04 → S6-D01,
+US-25) bằng ĐÚNG engine phía ứng viên.
 
-Dùng chung công thức K / M / E / X → H từ `ranking.components`:
-  - K: độ phủ từ khóa giữa nội dung JD và văn bản CV đã che PII (0–1), None nếu thiếu văn bản.
-  - M: khớp kỹ năng qua cây taxonomy + mức bằng chứng (`m_score`), None nếu JD chưa có kỹ năng.
-  - E: max-cosine giữa vector đoạn JD và vector đoạn CV (nếu có embedding), None nếu chưa có.
-  - X: `x_score(cv_years, jd_years, seniority)` (0–1), None nếu JD hoặc CV không có số năm.
-  - H: `combine` tự chia lại trọng số khi có thành phần None.
+JD của HR không nằm trong kho tin, nên được chấm như JD dán ở /match/single-jd (S5-D01):
+  - JD: `ranking.single.prepare_hr_job` (cột section + kỹ năng HR đã duyệt) → token BM25, đoạn,
+    vector JD tính MỘT lần cho cả lô (`jd_vectors`).
+  - CV: `ranking.rank.cv_input_from_profile` (hàm chung với /match/jobs, /match/single-jd), vector
+    đoạn CV lưu ở `app.cv_chunks` (đoạn đồng nhất với API từ S6-D03), thiếu thì vector hóa gộp.
+  - K = BM25 bằng IDF của kho, E = max-cosine đoạn CV → JD; cả hai lấy PHÂN VỊ SO VỚI TOÀN KHO
+    (`percentile_of`), M, X, H bằng `score_job` → `ranking.single.score_external`.
+Vì cùng hàm, cùng cặp CV–JD ra cùng K/M/E/X/H như phía ứng viên dán JD đó (AC S6-D01).
 
-Thứ tự ổn định (tie-break) khi bằng điểm H:
-  (-score_h, -m, -k, -x, -e, -years_exp, cv_id) để xếp hạng luôn xác định và ổn định.
-Đồng thời dựng bảng 3 nhóm kỹ năng (`missing`, `weak`, `strong`) lưu vào `app.match_results.gap`
-phục vụ trang chi tiết ứng viên (S6-T05).
+Thứ tự ổn định khi bằng điểm H: (-H, -M, -K, -X, -E, -năm KN, cv_id).
+Bảng 3 nhóm kỹ năng (`missing`, `weak`, `strong`) lưu vào `app.match_results.gap` cho trang chi
+tiết ứng viên (S6-T05).
 """
 
 from __future__ import annotations
 
-import math
-import re
+import json
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 
-from ranking.components import (
-    MatchDetail,
-    RankerConfig,
-    combine,
-    load_ranker_config,
-    m_score,
-    x_score,
-)
+from ranking.components import MatchDetail, RankerConfig, load_ranker_config
+from ranking.engine import Snapshot
+from ranking.rank import SignalsCache, cv_input_from_profile, signals
+from ranking.single import PreparedJd, jd_vectors, score_external
 
-ENGINE_PREFIX = "hr-rank-v1"
+ENGINE_PREFIX = "hr-rank-v2"
 MAX_CANDIDATES = 50
-_TOKEN_RE = re.compile(r"[a-z0-9+#.]{2,}", re.IGNORECASE)
-_STOP = frozenset(
-    {
-        "the",
-        "and",
-        "for",
-        "with",
-        "from",
-        "that",
-        "this",
-        "have",
-        "will",
-        "your",
-        "cua",
-        "cho",
-        "voi",
-        "cac",
-        "trong",
-        "nhung",
-        "duoc",
-        "khong",
-        "nhu",
-    }
-)
 
 
 @dataclass(frozen=True)
@@ -72,57 +46,6 @@ class RankedCandidate:
     gap: dict[str, Any]
     explanation: str
     years_exp: float | None
-
-
-def _tokens(text: str | None) -> set[str]:
-    if not text:
-        return set()
-    return {t.lower() for t in _TOKEN_RE.findall(text) if t.lower() not in _STOP}
-
-
-def _keyword_score(jd_tokens: set[str], cv_text: str | None) -> float | None:
-    if not jd_tokens or not cv_text or not cv_text.strip():
-        return None
-    cv_toks = _tokens(cv_text)
-    if not cv_toks:
-        return None
-    hit = len(jd_tokens & cv_toks)
-    # Chuẩn hóa mượt theo độ phủ từ khóa JD (0–1)
-    return round(min(1.0, hit / max(1.0, math.sqrt(len(jd_tokens) * min(len(jd_tokens), 40)))), 4)
-
-
-def _parse_vector(raw: Any) -> np.ndarray | None:
-    if isinstance(raw, list) and raw:
-        arr = np.asarray(raw, dtype=np.float32)
-    elif isinstance(raw, str) and raw.startswith("[") and raw.endswith("]"):
-        try:
-            vals = [float(x) for x in raw[1:-1].split(",") if x.strip()]
-            arr = np.asarray(vals, dtype=np.float32) if vals else None
-        except ValueError:
-            return None
-    else:
-        return None
-    if arr is None or arr.size == 0:
-        return None
-    norm = float(np.linalg.norm(arr))
-    return arr / norm if norm > 0 else None
-
-
-def _semantic_score(jd_vecs: list[np.ndarray], cv_chunks: list[dict[str, Any]]) -> float | None:
-    if not jd_vecs or not cv_chunks:
-        return None
-    cv_vecs = [v for ch in cv_chunks if (v := _parse_vector(ch.get("embedding"))) is not None]
-    if not cv_vecs:
-        return None
-    # Trung bình max-cosine từ mỗi đoạn JD sang tập đoạn CV, ánh xạ [0, 1]
-    scores = []
-    for jv in jd_vecs:
-        best = max((float(np.dot(jv, cv)) for cv in cv_vecs if cv.shape == jv.shape), default=None)
-        if best is not None:
-            scores.append(max(0.0, min(1.0, best)))
-    if not scores:
-        return None
-    return round(sum(scores) / len(scores), 4)
 
 
 def _build_three_group_gap(
@@ -162,136 +85,135 @@ def _build_three_group_gap(
     return {"missing": missing, "weak": weak, "strong": strong}
 
 
-def _short_explanation(
-    detail: MatchDetail | None,
-    years_exp: float | None,
-    jd_years: float | None,
-) -> str:
-    parts: list[str] = []
-    if detail is not None:
-        req = [r for r in detail.rows if r.level == "required"]
-        req_hit = sum(1 for r in req if r.credit > 0)
-        if req:
-            parts.append(f"Khớp {req_hit}/{len(req)} kỹ năng bắt buộc")
+def _components(scored) -> dict[str, float | None]:
+    comps = scored.combined.components if scored is not None else {}
+    return {c: (round(float(v), 4) if v is not None else None)
+            for c, v in ((c, comps.get(c)) for c in ("K", "M", "E", "X"))}  # fmt: skip
+
+
+def _stored_vector(raw: Any) -> list[float] | None:
+    if isinstance(raw, list):
+        return raw
+    if isinstance(raw, str) and raw.startswith("["):
+        try:
+            return json.loads(raw)
+        except ValueError:
+            return None
+    return None
+
+
+def resolve_cv_vectors(
+    candidates: list[Mapping[str, Any]],
+    model: str | None,
+    embed: Callable[[list[str]], Any] | None,
+) -> tuple[dict[str, np.ndarray | None], dict[str, int]]:
+    """Vector đoạn CV cho cả lô: dùng `app.cv_chunks` đã lưu khi nội dung đoạn khớp ĐÚNG đoạn API
+    cắt (`cv_chunk_list`, như `api.match.cv_vectors`); CV nào lệch / thiếu thì gom lại vector hóa
+    MỘT lượt. Không có embedder hoặc model lỗi → None (E không xác định, H chia lại trọng số)."""
+    from embedding.chunker import cv_record_chunks
+
+    out: dict[str, np.ndarray | None] = {}
+    todo: list[tuple[str, list[str]]] = []
+    stats = {"reused": 0, "embedded": 0, "no_chunks": 0}
+    for cand in candidates:
+        cv_id = str(cand["cv_id"])
+        chunks = cv_record_chunks(cand.get("sections"), cand.get("target_title"),
+                                  cand.get("skills"))  # fmt: skip
+        if not chunks:
+            out[cv_id] = None
+            stats["no_chunks"] += 1
+            continue
+        stored = {
+            (r.get("section"), r.get("chunk_no"), r.get("content")): r.get("embedding")
+            for r in cand.get("chunks") or []
+            if model is None or r.get("model") in (None, model)
+        }
+        want = [(c.section, c.chunk_no, c.content) for c in chunks]
+        vecs = [_stored_vector(stored.get(k)) for k in want]
+        if len(stored) == len(want) and all(v is not None for v in vecs):
+            out[cv_id] = np.asarray(vecs, dtype=np.float32)
+            stats["reused"] += 1
         else:
-            hit = len(detail.matched)
-            parts.append(f"Khớp {hit}/{len(detail.rows)} kỹ năng JD")
-    if jd_years is not None and jd_years > 0:
-        if years_exp is not None:
-            parts.append(f"{years_exp:g}/{jd_years:g} năm KN")
-        else:
-            parts.append("Chưa rõ số năm KN")
-    return " · ".join(parts) if parts else "Chấm theo nội dung JD và CV"
+            todo.append((cv_id, [c.content for c in chunks]))
+    if todo and embed is not None:
+        texts = [t for _, ts in todo for t in ts]
+        try:
+            allv = np.asarray(embed(texts), dtype=np.float32)
+        except Exception:  # Workers AI lỗi: vẫn chấm, E không xác định (như /match/jobs)
+            allv = None
+        if allv is not None and len(allv) == len(texts):
+            pos = 0
+            for cv_id, ts in todo:
+                out[cv_id] = allv[pos : pos + len(ts)]
+                pos += len(ts)
+                stats["embedded"] += 1
+    for cv_id, _ in todo:
+        out.setdefault(cv_id, None)
+    return out, stats
 
 
 def rank_hr_candidates(
-    job: Mapping[str, Any],
+    snapshot: Snapshot,
+    jd: PreparedJd,
     candidates: list[Mapping[str, Any]],
     tax,
     *,
+    vectors: Mapping[str, np.ndarray | None] | None = None,
+    vectors_model: str | None = None,
+    embed: Callable[[list[str]], Any] | None = None,
     cfg: RankerConfig | None = None,
-    embed_fn: Callable[[list[str]], list[list[float]]] | None = None,
+    cache: SignalsCache | None = None,
+    timings: dict[str, float] | None = None,
 ) -> tuple[list[RankedCandidate], RankerConfig]:
-    """Chấm toàn bộ ứng viên đã parsed (tối đa 50) một lần và sắp xếp ổn định."""
+    """Chấm cả lô (tối đa 50 CV) với MỘT JD trên kho `snapshot`, sắp xếp ổn định.
+
+    `candidates`: hồ sơ CV như RPC trả (`cv_id`, `skills` [skill_id, name, evidence_level,
+    evidence], `years_exp`, `target_title`); `vectors`: cv_id → vector đoạn CV (resolve_cv_vectors);
+    `embed`: vector hóa đoạn JD (một lượt)."""
     cfg = cfg or load_ranker_config()
+    timings = timings if timings is not None else {}
+    vectors = vectors or {}
+    t = time.perf_counter()
+    jd_vecs = jd_vectors(jd, embed) if any(v is not None for v in vectors.values()) else None
+    timings["jd_embed"] = round((time.perf_counter() - t) * 1000, 1)
+    names = {slug: name for slug, name, _ in jd.skills}
 
-    jd_skills_raw = job.get("skills") or []
-    jd_skill_pairs = [
-        (str(s["slug"]), str(s["level"]))
-        for s in jd_skills_raw
-        if s.get("slug") and s.get("level") in ("required", "preferred")
-    ]
-    jd_skill_names = {
-        str(s["slug"]): str(s.get("name") or s["slug"]) for s in jd_skills_raw if s.get("slug")
-    }
-    jd_text = "\n".join(
-        p
-        for p in (
-            job.get("title"),
-            job.get("description"),
-            job.get("requirements"),
-            job.get("preferred"),
-            " ".join(jd_skill_names.values()),
-        )
-        if p
-    )
-    jd_tokens = _tokens(jd_text)
-    jd_years = float(job["years_exp_min"]) if job.get("years_exp_min") is not None else None
-    seniority = job.get("seniority")
-
-    jd_vecs: list[np.ndarray] = []
-    if embed_fn is not None and jd_text.strip():
-        try:
-            raw_vecs = embed_fn([jd_text[:2000]])
-            jd_vecs = [v for rv in raw_vecs if (v := _parse_vector(rv)) is not None]
-        except Exception:
-            jd_vecs = []
-
+    t = time.perf_counter()
     scored: list[RankedCandidate] = []
     for cand in candidates[:MAX_CANDIDATES]:
         cv_id = str(cand["cv_id"])
-        cv_skills = cand.get("skills") or []
-        cv_evidence = {
-            str(s["slug"]): str(s["evidence_level"])
-            for s in cv_skills
-            if s.get("slug") and s.get("evidence_level")
-        }
-        cv_skill_map = {str(s["slug"]): s for s in cv_skills if s.get("slug")}
-
-        years_exp = float(cand["years_exp"]) if cand.get("years_exp") is not None else None
-        k_val = _keyword_score(jd_tokens, cand.get("text_redacted"))
-        m_det = m_score(jd_skill_pairs, cv_evidence, tax, cfg)
-        m_val = round(m_det.score, 4) if m_det is not None else None
-        e_val = _semantic_score(jd_vecs, cand.get("chunks") or [])
-        x_raw = x_score(years_exp, jd_years, seniority, cfg)
-        x_val = round(x_raw, 4) if x_raw is not None else None
-
-        combined = combine({"K": k_val, "M": m_val, "E": e_val, "X": x_val}, cfg)
-        score_h = float(combined.h) if combined.h is not None else 0.0
-        gap = _build_three_group_gap(m_det, jd_skill_names, cv_skill_map)
-        explanation = _short_explanation(m_det, years_exp, jd_years)
-
+        cv = cv_input_from_profile(cand, vectors.get(cv_id), vectors_model)
+        kw, sem = signals(snapshot, cv, cache)
+        res, _raw = score_external(snapshot, jd, cv, kw, sem, tax, cfg, None, jd_vecs)
+        comps = _components(res)
+        skill_map = {str(s["skill_id"]): s for s in cand.get("skills") or [] if s.get("skill_id")}
         scored.append(
             RankedCandidate(
                 rank=0,
                 cv_id=cv_id,
-                score_h=round(score_h, 2),
-                k=k_val,
-                m=m_val,
-                e=e_val,
-                x=x_val,
-                gap=gap,
-                explanation=explanation,
-                years_exp=years_exp,
+                score_h=round(res.score, 2) if res is not None else 0.0,
+                k=comps["K"],
+                m=comps["M"],
+                e=comps["E"],
+                x=comps["X"],
+                gap=_build_three_group_gap(res.match if res else None, names, skill_map),
+                explanation=res.explanation if res is not None else "Không đủ dữ liệu để chấm",
+                years_exp=cv.years_exp,
             )
         )
+    timings["score"] = round((time.perf_counter() - t) * 1000, 1)
 
-    # Tie-break xác định, ổn định khi bằng điểm H
-    scored.sort(
-        key=lambda c: (
-            -c.score_h,
-            -(c.m if c.m is not None else -1.0),
-            -(c.k if c.k is not None else -1.0),
-            -(c.x if c.x is not None else -1.0),
-            -(c.e if c.e is not None else -1.0),
-            -(c.years_exp if c.years_exp is not None else -1.0),
-            c.cv_id,
-        )
-    )
+    def key(c: RankedCandidate):
+        def neg(v):
+            return -(v if v is not None else -1.0)
 
+        return (-c.score_h, neg(c.m), neg(c.k), neg(c.x), neg(c.e), neg(c.years_exp), c.cv_id)
+
+    scored.sort(key=key)
     ranked = [
         RankedCandidate(
-            rank=idx + 1,
-            cv_id=c.cv_id,
-            score_h=c.score_h,
-            k=c.k,
-            m=c.m,
-            e=c.e,
-            x=c.x,
-            gap=c.gap,
-            explanation=c.explanation,
-            years_exp=c.years_exp,
-        )
-        for idx, c in enumerate(scored)
+            i + 1, c.cv_id, c.score_h, c.k, c.m, c.e, c.x, c.gap, c.explanation, c.years_exp
+        )  # fmt: skip
+        for i, c in enumerate(scored)
     ]
     return ranked, cfg

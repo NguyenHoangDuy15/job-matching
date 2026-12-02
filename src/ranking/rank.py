@@ -92,6 +92,23 @@ def _fmt_years(v: float) -> str:
     return f"{v:g}".replace(".", ",")
 
 
+def cv_input_from_profile(cv: dict, vectors, model: str | None) -> CvInput:
+    """CvInput từ hồ sơ CV đọc qua RPC (`skills`: skill_id, name, evidence_level; `years_exp`;
+    `target_title`). Top N, chấm 1 JD (api.match.build_cv_input) và HR xếp hạng (S6-D01) dùng
+    CHUNG hàm này → cùng CV ra cùng truy vấn BM25 và cùng kỹ năng cho M."""
+    from retrieval.bm25 import query_from_profile
+
+    skills = cv.get("skills") or []
+    return CvInput(
+        skills={s["skill_id"]: s["evidence_level"] for s in skills},
+        skill_names={s["skill_id"]: s.get("name") or s["skill_id"] for s in skills},
+        years_exp=None if cv.get("years_exp") is None else float(cv["years_exp"]),
+        query_tokens=query_from_profile({"target_title": cv.get("target_title"), "skills": skills}),
+        vectors=vectors,
+        vectors_model=model,
+    )
+
+
 def explain(
     job: JobMeta,
     combined: Combined,
