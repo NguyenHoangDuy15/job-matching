@@ -74,8 +74,10 @@ Top N với DB ngay lúc trả.
 | `explanation` | Một dòng giải thích ngắn |
 | `request_id` | Id lượt chấm trong `app.match_requests`. `null` nếu ghi lịch sử lỗi (kết quả vẫn dùng được) |
 
-Công thức: `H = 100 × (0,25 K + 0,35 M + 0,30 E + 0,10 X)` chỉ trên thành phần xác định
-(`config/ranker_config.yaml`).
+Công thức (ranker-v1.2, S6-D05): `H = 100 × (0,25 K + 0,65 E + 0,10 X)` chỉ trên thành phần xác
+định (`config/ranker_config.yaml`). M (khớp kỹ năng) vẫn tính và trả trong `components`, kỹ năng
+khớp / thiếu vẫn hiện, nhưng trọng số 0 nên không cộng vào H (`weights_used` không có M); lý do và
+số trước/sau: `reports/en06_weights.md`. Trước v1.2: `0,25 K + 0,35 M + 0,30 E + 0,10 X`.
 
 ## Lỗi
 

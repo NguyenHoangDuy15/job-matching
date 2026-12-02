@@ -194,7 +194,15 @@ def combine(components: Mapping[str, float | None], cfg: RankerConfig | None = N
     missing = [k for k, v in comps.items() if v is None]
     wsum = sum(cfg.weights[k] for k in avail)
     if not avail or wsum <= 0:
-        return Combined(None, comps, {}, missing)
+        # Dự phòng (S6-D05, ranker-v1.2 đặt M = 0): mọi thành phần CÓ trọng số đều thiếu (vd. CV
+        # không có từ khóa, Workers AI lỗi, không ghi số năm) nhưng còn thành phần trọng số 0 → chia
+        # đều cho chúng, để vẫn xếp được theo kỹ năng thay vì trả Top N rỗng.
+        rest = {k: v for k, v in comps.items() if v is not None}
+        if not rest:
+            return Combined(None, comps, {}, missing)
+        used = {k: 1 / len(rest) for k in rest}
+        h = 100 * sum(used[k] * min(1.0, max(0.0, v)) for k, v in rest.items())
+        return Combined(round(h + 1e-9, 1), comps, used, missing)
     used = {k: cfg.weights[k] / wsum for k in avail}
     h = 100 * sum(used[k] * min(1.0, max(0.0, v)) for k, v in avail.items())
     return Combined(round(h + 1e-9, 1), comps, used, missing)

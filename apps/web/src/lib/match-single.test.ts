@@ -81,7 +81,7 @@ test("dữ liệu mẫu theo contract: tin, JD không có kỹ năng, JD ít k�
   assert.equal(job.source, "job");
   assert.equal(job.job.in_corpus, true);
   assert.equal(job.score, scoreOf(job.components));
-  assert.equal(job.score, 86);
+  assert.equal(job.score, 87.8); // ranker-v1.2: 100 × (0,25·0,9 + 0,65·0,85 + 0,1·1)
   assert.deepEqual(job.warnings, []);
   assert.deepEqual(job.gap.missing.map((s) => s.skill), ["Kafka"]);
 
@@ -93,5 +93,6 @@ test("dữ liệu mẫu theo contract: tin, JD không có kỹ năng, JD ít k�
 
   const few = mockSingleMatch(CV, { kind: "text", text: JD_TEXT("Yêu cầu Java, Kafka.") }, { cvConfirmed: false });
   assert.deepEqual(few.warnings.map((w) => w.code), ["few_skills", "components_dropped", "cv_not_confirmed"]);
-  assert.equal(few.score, 79.7);
+  assert.equal(few.score, scoreOf(few.components));
+  assert.equal(few.score, 86.3); // ranker-v1.2 (v1.1: 79,7)
 });

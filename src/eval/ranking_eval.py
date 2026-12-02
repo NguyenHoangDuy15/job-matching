@@ -164,3 +164,66 @@ def pairwise_agreement(
             better, worse = (a, b) if ha > hb else (b, a)
             agree += pos[better["pair_id"]] < pos[worse["pair_id"]]
     return {"accuracy": round(agree / total, 4) if total else None, "pairs": total}
+
+
+# ---- S6-D05: grid search trọng số (chỉ trên dev) -------------------------------------------
+MIN_GAIN = 0.01  # quy tắc cập nhật chốt trước: test nDCG@10 tăng ≥ 0,01 VÀ P@10 không giảm
+
+
+def weight_grid(step: float = 0.05) -> list[dict[str, float]]:
+    """Mọi bộ trọng số K, M, E, X là bội số của `step`, ≥ 0, tổng = 1 (bước 0,05: 1.771 bộ)."""
+    n = round(1 / step)
+    out = []
+    for k in range(n + 1):
+        for m in range(n + 1 - k):
+            for e in range(n + 1 - k - m):
+                x = n - k - m - e
+                out.append({"K": round(k * step, 4), "M": round(m * step, 4),
+                            "E": round(e * step, 4), "X": round(x * step, 4)})  # fmt: skip
+    return out
+
+
+def score_weights(
+    by_cv: Mapping[str, list[Mapping]],
+    gold: Mapping[str, int],
+    cvs: Sequence[str],
+    cfg: RankerConfig,
+    weights: Mapping[str, float],
+) -> dict:
+    """nDCG@10 / P@10 trung bình của hybrid với `weights` (H tính như production) trên `cvs`."""
+    import dataclasses
+
+    c = dataclasses.replace(cfg, weights=dict(weights))
+    per = evaluate_system(by_cv, gold, system_key("hybrid", c), cvs)
+    return {"weights": dict(weights), "ndcg": mean(v["ndcg"] for v in per.values()),
+            "p": mean(v["p"] for v in per.values()), "per_cv": per}  # fmt: skip
+
+
+def l1(a: Mapping[str, float], b: Mapping[str, float]) -> float:
+    return round(sum(abs(a[k] - b.get(k, 0.0)) for k in COMPONENTS), 4)
+
+
+def grid_search(
+    by_cv: Mapping[str, list[Mapping]],
+    gold: Mapping[str, int],
+    dev: Sequence[str],
+    cfg: RankerConfig,
+    step: float = 0.05,
+) -> list[dict]:
+    """Chấm mọi bộ trọng số trên `dev`, sắp theo quy tắc chọn chốt trước: nDCG@10 dev cao nhất →
+    hòa thì P@10 dev cao hơn → hòa nữa thì gần trọng số hiện tại nhất (L1).
+    Phần tử đầu = bộ được chọn."""
+    rows = []
+    for w in weight_grid(step):
+        r = score_weights(by_cv, gold, dev, cfg, w)
+        r.pop("per_cv")
+        r["l1_from_current"] = l1(w, cfg.weights)
+        rows.append(r)
+    rows.sort(key=lambda r: (-(r["ndcg"] or 0), -(r["p"] or 0), r["l1_from_current"]))
+    return rows
+
+
+def should_update(before: Mapping, after: Mapping, min_gain: float = MIN_GAIN) -> bool:
+    """Quy tắc cập nhật trọng số (chốt trước khi chạy test): nDCG@10 test tăng ≥ `min_gain` và
+    P@10 test không giảm."""
+    return (after["ndcg"] - before["ndcg"] >= min_gain - 1e-12) and (after["p"] >= before["p"])

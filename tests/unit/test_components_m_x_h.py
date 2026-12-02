@@ -18,9 +18,16 @@ def tax():
     return load_taxonomy(SKILLS_YAML)
 
 
+# Ví dụ tính tay trong proposal dùng trọng số ranker-v1.1: test CÔNG THỨC (M, X, chia lại trọng
+# số) cố định trên bộ này; trọng số đang dùng kiểm ở test_config_weights_v12.
+V11 = {"K": 0.25, "M": 0.35, "E": 0.30, "X": 0.10}
+
+
 @pytest.fixture(scope="module")
 def cfg():
-    return load_ranker_config()
+    import dataclasses
+
+    return dataclasses.replace(load_ranker_config(), weights=dict(V11))
 
 
 # Ví dụ tính tay trong proposal (tab "Kế hoạch thực thi", mục F5): CV Data Engineer 2 năm,
@@ -210,4 +217,26 @@ def test_h_bounds_and_perfect_match(cfg):
 
 def test_weights_sum_to_one(cfg):
     assert sum(cfg.weights.values()) == pytest.approx(1.0)
-    assert cfg.weights == {"K": 0.25, "M": 0.35, "E": 0.30, "X": 0.10}
+
+
+def test_config_weights_v12():
+    """S6-D05: trọng số chọn bằng grid search trên nửa dev EN-06 (reports/en06_weights.md)."""
+    real = load_ranker_config()
+    assert real.version == "ranker-v1.2"
+    assert real.weights == {"K": 0.25, "M": 0.0, "E": 0.65, "X": 0.10}
+    assert sum(real.weights.values()) == pytest.approx(1.0)
+
+
+def test_zero_weight_component_shown_but_not_scored():
+    """v1.2: M vẫn tính và trả về (hiển thị kỹ năng khớp / thiếu) nhưng không cộng vào H."""
+    real = load_ranker_config()
+    h = combine({"K": 0.5, "M": 1.0, "E": 0.5, "X": 1.0}, real)
+    assert h.components["M"] == 1.0 and "M" not in h.weights_used
+    assert h.h == pytest.approx(100 * (0.25 * 0.5 + 0.65 * 0.5 + 0.10 * 1.0), abs=0.05)
+
+
+def test_fallback_when_only_zero_weight_components():
+    """Thiếu K, E, X: vẫn xếp được theo M (chia đều cho thành phần còn lại), không trả None."""
+    real = load_ranker_config()
+    h = combine({"K": None, "M": 0.8, "E": None, "X": None}, real)
+    assert h.h == 80.0 and h.weights_used == {"M": 1.0}

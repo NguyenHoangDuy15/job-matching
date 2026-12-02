@@ -392,6 +392,280 @@ def render_report(res: dict, split: dict) -> str:
     return "\n".join(lines)
 
 
+# ---- coverage (S6-D05) ------------------------------------------------------------------------
+def cmd_coverage(args) -> int:
+    """Xếp TOÀN kho (Top N thật, không lọc) cho 30 CV với trọng số cũ và mới: bao nhiêu tin trong
+    Top 10 đã có nhãn, nhãn trung bình của chúng. Độ phủ thấp → kết quả trên tập rút gọn chưa
+    chắc đúng khi chạy thật. Chỉ đọc (MATCHER_DATABASE_URL); CV đọc tại máy."""
+    import dataclasses
+    import os
+
+    from cvparser.pipeline import parse_cv
+    from embedding.chunker import cv_record_chunks
+    from embedding.embedder import from_env
+    from ingestion.crawl import load_env_file
+    from ranking.components import load_ranker_config
+    from ranking.engine import MatcherDB
+    from ranking.rank import MatchFilters, cv_input_from_profile, rank
+    from ranking.semantic import CvVectorCache
+    from skillkit.levels.pipeline import SKILLS_YAML
+    from skillkit.taxonomy import load_taxonomy
+
+    load_env_file(("EMBEDDER", "CF_ACCOUNT_ID", "CF_API_TOKEN", "MATCHER_DATABASE_URL"))
+    pool = json.loads(POOL_JSON.read_text(encoding="utf-8"))
+    gold = json.loads((OUT / "gold.json").read_text(encoding="utf-8"))
+    as_of = date.fromisoformat(pool["built"])
+    judged = defaultdict(dict)
+    for p in pool["pairs"]:
+        if p["pair_id"] in gold:
+            judged[p["cv"]][int(p["job_id"])] = gold[p["pair_id"]]
+    snap = MatcherDB(os.environ["MATCHER_DATABASE_URL"].replace("+psycopg", "")).build_snapshot()
+    tax, base = load_taxonomy(SKILLS_YAML), load_ranker_config()
+    configs = {
+        "before": dataclasses.replace(base, weights=json.loads(args.before_weights)),
+        "after": dataclasses.replace(base, weights=json.loads(args.weights)),
+    }
+    cache = CvVectorCache(from_env())
+    out = {k: {"judged": 0, "total": 0, "label_sum": 0} for k in configs}
+    for code, path in _cv_files():
+        if code not in judged:
+            continue
+        parsed = parse_cv(path.read_bytes(), filename=path.name, as_of=as_of)
+        prof = parsed["profile"]
+        profile = {
+            "target_title": prof["target_title"],
+            "years_exp": prof["years_exp"],
+            "skills": [
+                {
+                    "skill_id": s["skill_id"],
+                    "name": s["name"],
+                    "evidence_level": s["evidence_level"],
+                }
+                for s in prof["skills"]
+            ],
+        }
+        chunks = cv_record_chunks(parsed["sections"], prof["target_title"], profile["skills"])
+        cv_in = cv_input_from_profile(
+            profile, cache.vectors_for_texts([c.content for c in chunks]), cache.model
+        )
+        for name, cfg in configs.items():
+            top = [s.job.id for s in rank(snap, cv_in, MatchFilters(), date.today(), tax,
+                                          cfg).results[:10]]  # fmt: skip
+            hit = [judged[code][j] for j in top if j in judged[code]]
+            out[name]["judged"] += len(hit)
+            out[name]["total"] += len(top)
+            out[name]["label_sum"] += sum(hit)
+    for name, v in out.items():
+        v["judged_share"] = round(v["judged"] / v["total"], 3) if v["total"] else None
+        v["mean_label_judged"] = round(v["label_sum"] / v["judged"], 2) if v["judged"] else None
+        print(
+            f"{name}: Top 10 toàn kho, đã có nhãn {v['judged']}/{v['total']} "
+            f"({v['judged_share']}), nhãn TB của tin đã có nhãn {v['mean_label_judged']}"
+        )
+    res = json.loads(GRID_JSON.read_text(encoding="utf-8")) if GRID_JSON.exists() else {}
+    res["coverage"] = out
+    GRID_JSON.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    if "chosen" in res:
+        WEIGHTS_MD.write_text(render_weights(res, res.get("current_label", "trước")),
+                              encoding="utf-8")  # fmt: skip
+    return 0
+
+
+# ---- grid (S6-D05) --------------------------------------------------------------------------
+GRID_JSON = OUT / "en06_grid.json"
+WEIGHTS_MD = ROOT / "reports" / "en06_weights.md"
+
+
+def cmd_grid(args) -> int:
+    from eval.ranking_eval import (
+        MIN_GAIN,
+        bootstrap_ci,
+        evaluate_system,
+        grid_search,
+        mean,
+        paired_test,
+        score_weights,
+        should_update,
+        system_key,
+    )
+    from ranking.components import load_ranker_config
+
+    comp, gold, split, by_cv = load_inputs()
+    cfg = load_ranker_config()
+    label = cfg.version
+    if args.base_weights:
+        cfg.weights.update(json.loads(args.base_weights))
+        label = args.base_label
+    dev, test = split["dev"], split["test"]
+    rows = grid_search(by_cv, gold, dev, cfg, args.step)  # CHỈ nửa dev
+    chosen = rows[0]["weights"]
+    best = rows[0]["ndcg"]
+    plateau = [r for r in rows if r["ndcg"] is not None and best - r["ndcg"] <= 0.005]
+    res = {"step": args.step, "configs": len(rows), "current": dict(cfg.weights),
+           "current_label": label, "chosen": chosen,
+           "top10_dev": rows[:10], "plateau_size": len(plateau),
+           "plateau_mean": {k: round(mean(r["weights"][k] for r in plateau), 3)
+                            for k in ("K", "M", "E", "X")}}  # fmt: skip
+    halves = {"dev": dev, "test": test, "all": sorted(by_cv)}
+    res["before_after"] = {}
+    for half, cvs in halves.items():
+        b = score_weights(by_cv, gold, cvs, cfg, cfg.weights)
+        a = score_weights(by_cv, gold, cvs, cfg, chosen)
+        d_nd = [
+            a["per_cv"][c]["ndcg"] - b["per_cv"][c]["ndcg"]
+            for c in cvs
+            if a["per_cv"][c]["ndcg"] is not None and b["per_cv"][c]["ndcg"] is not None
+        ]
+        d_p = [a["per_cv"][c]["p"] - b["per_cv"][c]["p"] for c in cvs]
+        vec = evaluate_system(by_cv, gold, system_key("vector"), cvs)
+        res["before_after"][half] = {
+            "before": {"ndcg": b["ndcg"], "p": b["p"],
+                       "ndcg_ci": bootstrap_ci([v["ndcg"] for v in b["per_cv"].values()])},
+            "after": {"ndcg": a["ndcg"], "p": a["p"],
+                      "ndcg_ci": bootstrap_ci([v["ndcg"] for v in a["per_cv"].values()])},
+            "vector": {"ndcg": mean(v["ndcg"] for v in vec.values()),
+                       "p": mean(v["p"] for v in vec.values())},
+            "d_ndcg": mean(d_nd), "p_ndcg": paired_test(d_nd),
+            "d_p": mean(d_p), "p_p": paired_test(d_p),
+            "d_ndcg_ci": bootstrap_ci(d_nd),
+            "vs_vector_p": paired_test([a["per_cv"][c]["ndcg"] - vec[c]["ndcg"] for c in cvs
+                                        if c in vec and vec[c]["ndcg"] is not None
+                                        and a["per_cv"][c]["ndcg"] is not None]),
+        }  # fmt: skip
+    t = res["before_after"]["test"]
+    res["update"] = should_update(t["before"], t["after"])
+    res["rule"] = f"test nDCG@10 tăng ≥ {MIN_GAIN} và P@10 test không giảm"
+    # Đổi vai (chỉ tham khảo, không dùng để quyết định): tìm trên test, chấm trên dev
+    import dataclasses
+
+    from eval.ranking_eval import pairwise_agreement
+    from scripts.eval_en06 import human_labels as _hl  # noqa: PLC0415
+
+    human = _hl()
+
+    def _hum(w):
+        return pairwise_agreement(by_cv, human, system_key("hybrid",
+                                  dataclasses.replace(cfg, weights=dict(w))))  # fmt: skip
+
+    hb, ha = _hum(cfg.weights), _hum(chosen)
+    res["human"] = {
+        "before": hb["accuracy"],
+        "after": ha["accuracy"],
+        "pairs": ha["pairs"],
+        "vector": pairwise_agreement(by_cv, human, system_key("vector"))["accuracy"],
+    }
+    tb = score_weights(by_cv, gold, test, cfg, cfg.weights)
+    res["alternatives"] = []
+    for m_min in (0.05, 0.10, 0.15, 0.20):
+        r = next(x for x in rows if x["weights"]["M"] >= m_min - 1e-9)
+        ta = score_weights(by_cv, gold, test, cfg, r["weights"])
+        res["alternatives"].append({"m_min": m_min, "weights": r["weights"],
+                                    "test_ndcg": ta["ndcg"], "test_p": ta["p"],
+                                    "update": should_update(tb, ta)})  # fmt: skip
+    swap = grid_search(by_cv, gold, test, cfg, args.step)[0]["weights"]
+    res["swap"] = {
+        "chosen_on_test": swap,
+        "dev_with_swap": score_weights(by_cv, gold, dev, cfg, swap)["ndcg"],
+        "dev_with_chosen": score_weights(by_cv, gold, dev, cfg, chosen)["ndcg"],
+    }
+    GRID_JSON.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    WEIGHTS_MD.write_text(render_weights(res, label), encoding="utf-8")
+    print(render_weights(res, label))
+    return 0
+
+
+def _w(w):
+    return ", ".join(f"{k} {_f(w[k], 2)}" for k in ("K", "M", "E", "X"))
+
+
+def render_weights(res: dict, version: str) -> str:
+    t = res["before_after"]["test"]
+    verdict = ("**ĐẠT** → cập nhật `config/ranker_config.yaml`" if res["update"]
+               else "**KHÔNG ĐẠT** → giữ trọng số hiện tại")  # fmt: skip
+    lines = [
+        "# EN-06 · S6-D05: tìm trọng số hybrid trên nửa dev, báo kết quả trên nửa test", "",
+        f"**Trọng số chọn trên dev:** {_w(res['chosen'])} (hiện tại {version}: "
+        f"{_w(res['current'])}). Trên nửa test: nDCG@10 {_f(t['before']['ndcg'])} → "
+        f"{_f(t['after']['ndcg'])} (Δ {_f(t['d_ndcg'])}, p = {_p(t['p_ndcg'])}), P@10 "
+        f"{_f(t['before']['p'])} → {_f(t['after']['p'])}. Quy tắc cập nhật ({res['rule']}): "
+        f"{verdict}.", "",
+        "Giao thức: thử mọi bộ trọng số K, M, E, X là bội của "
+        f"{_f(res['step'], 2)}, tổng 1 ({res['configs']} bộ), H tính như production (`combine`). "
+        "Chọn CHỈ trên nửa dev theo quy tắc chốt trước: nDCG@10 dev cao nhất → hòa thì P@10 → "
+        "hòa nữa thì gần trọng số hiện tại nhất. Nửa test chạy một lần với bộ đã chọn.", "",
+        "## Trước / sau", "",
+        "| Tập | nDCG@10 trước | nDCG@10 sau | Δ [KTC 95%] | p | P@10 trước | P@10 sau | "
+        "Vector-only nDCG@10 |", "|---|---:|---:|---|---:|---:|---:|---:|",
+    ]  # fmt: skip
+    names = {"test": "Nửa test (15 CV)", "dev": "Nửa dev (15 CV, đã dùng để chọn)",
+             "all": "Cả 30 CV"}  # fmt: skip
+    for half in ("test", "dev", "all"):
+        v = res["before_after"][half]
+        lines.append(
+            f"| {names[half]} | {_f(v['before']['ndcg'])} | {_f(v['after']['ndcg'])} | "
+            f"{_f(v['d_ndcg'])} {_ci(v['d_ndcg_ci'])} | {_p(v['p_ndcg'])} | {_f(v['before']['p'])} "
+            f"| {_f(v['after']['p'])} | {_f(v['vector']['ndcg'])} |"
+        )
+    lines += [
+        "",
+        f"Hybrid mới so với vector-only trên test: p = {_p(t['vs_vector_p'])}.",
+        "",
+        "## 10 bộ tốt nhất trên dev",
+        "",
+        "| # | K | M | E | X | nDCG@10 dev | P@10 dev |",
+        "|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for i, r in enumerate(res["top10_dev"], 1):
+        w = r["weights"]
+        lines.append(f"| {i} | {_f(w['K'], 2)} | {_f(w['M'], 2)} | {_f(w['E'], 2)} | "
+                     f"{_f(w['X'], 2)} | {_f(r['ndcg'])} | {_f(r['p'])} |")  # fmt: skip
+    pm = res["plateau_mean"]
+    sw = res["swap"]
+    lines += ["", f"Vùng gần đỉnh (nDCG@10 dev cách bộ tốt nhất ≤ 0,005): {res['plateau_size']} "
+              f"bộ, trọng số trung bình {_w(pm)}.", "",
+              "## Đổi vai dev / test (chỉ tham khảo, không dùng để quyết định)", "",
+              f"Tìm trên test được {_w(sw['chosen_on_test'])}; chấm trên dev: "
+              f"{_f(sw['dev_with_swap'])} (bộ chọn trên dev đạt {_f(sw['dev_with_chosen'])} trên "
+              "dev).", "",
+              ]  # fmt: skip
+    hu = res.get("human")
+    if hu:
+        lines += [
+            "## Kiểm trên nhãn người",
+            "",
+            f"{hu['pairs']} cặp tin cùng CV mà người chấm khác mức: hybrid xếp đúng thứ tự "
+            f"{_f(hu['before'])} → {_f(hu['after'])} (vector-only {_f(hu['vector'])}).",
+            "",
+        ]
+    alt = res.get("alternatives")
+    if alt:
+        lines += ["## Nếu giữ M tối thiểu (tham khảo cho quyết định sản phẩm)", "",
+                  "| M tối thiểu | Trọng số tốt nhất trên dev | nDCG@10 test | P@10 test | "
+                  "Đạt quy tắc |", "|---:|---|---:|---:|---|"]  # fmt: skip
+        for a in alt:
+            lines.append(f"| {_f(a['m_min'], 2)} | {_w(a['weights'])} | {_f(a['test_ndcg'])} | "
+                         f"{_f(a['test_p'])} | {'có' if a['update'] else 'không'} |")  # fmt: skip
+        lines.append("")
+    cov = res.get("coverage")
+    if cov:
+        b, a = cov["before"], cov["after"]
+        lines += ["## Kiểm trên toàn kho (Top 10 thật, 30 CV)", "",
+                  f"Tin trong Top 10 đã có nhãn: {b['judged']}/{b['total']} → {a['judged']}/"
+                  f"{a['total']}; nhãn trung bình của chúng {_f(b['mean_label_judged'], 2)} → "
+                  f"{_f(a['mean_label_judged'], 2)}. Độ phủ nhãn cao nên kết quả đo trên tập đã có "
+                  "nhãn áp dụng được cho Top N thật.", ""]  # fmt: skip
+    lines += [
+        "## Hạn chế",
+        "",
+        "- 15 CV mỗi nửa: chênh lệch nhỏ hơn khoảng tin cậy không kết luận được.",
+        "- Nhãn chính do Claude chấm (kiểm bằng người, xem `reports/en06_eval.md`).",
+        "- Đánh giá trên tin đã có nhãn (pool dựng từ ranker-v1.1); độ phủ nhãn của Top 10 "
+        "trên toàn kho với trọng số mới: xem mục kiểm tra toàn kho (nếu cập nhật).",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -401,6 +675,19 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--force", action="store_true")
     s.set_defaults(fn=cmd_split)
     sub.add_parser("eval").set_defaults(fn=cmd_eval)
+    g = sub.add_parser("grid")
+    g.add_argument("--step", type=float, default=0.05)
+    g.add_argument("--base-weights", help="JSON trọng số làm mốc 'trước' (mặc định: config)")
+    g.add_argument("--base-label", default="ranker-v1.1", help="tên mốc 'trước' trong báo cáo")
+    g.set_defaults(fn=cmd_grid)
+    c = sub.add_parser("coverage")
+    c.add_argument(
+        "--before-weights",
+        default='{"K": 0.25, "M": 0.35, "E": 0.3, "X": 0.1}',
+        help="JSON trọng số mốc 'trước' (mặc định ranker-v1.1)",
+    )
+    c.add_argument("--weights", required=True, help='JSON, vd {"K":0.25,"M":0,"E":0.65,"X":0.1}')
+    c.set_defaults(fn=cmd_coverage)
     args = ap.parse_args(argv)
     return args.fn(args)
 
