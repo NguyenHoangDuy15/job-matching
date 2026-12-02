@@ -59,6 +59,23 @@ test("filterAndSliceCandidates: lọc số năm kinh nghiệm và kỹ năng b�
   // Bộ lọc không có ai đạt → rỗng
   const none = filterAndSliceCandidates(all, { minYears: 10, requiredSkills: ["rust"] }, 5);
   assert.equal(none.visible.length, 0);
+
+  // Lọc theo trạng thái review (S6-T06)
+  const withReview = [
+    cand(1, { review_status: "shortlist" }),
+    cand(2, { review_status: "rejected" }),
+    cand(3, { review_status: "shortlist" }),
+    cand(4, { review_status: "new" }),
+  ];
+  const shortlisted = filterAndSliceCandidates(
+    withReview,
+    { minYears: null, requiredSkills: [], reviewStatus: "shortlist" },
+    "all",
+  );
+  assert.deepEqual(
+    shortlisted.visible.map((c) => c.rank),
+    [1, 3],
+  );
 });
 
 test("formatScoreComponent và formatScoreH: thành phần null hiển thị dấu gạch ngang —", () => {
