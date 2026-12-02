@@ -101,3 +101,25 @@ Sau đó mới merge PR #732, đóng #536 và cập nhật mục "Còn lại" c�
 - **Còn lại:** Tùng chấm lại 48 cặp. Trên trang `label_tung_chong.html`, bấm `←` / `→` hoặc nút
   "Cặp chưa chấm" để sửa từng cặp, đọc kỹ (20–40 giây mỗi cặp). Xong thì tải JSONL, gửi lại Duy và
   chạy `agree`. Kappa Tùng–Thịnh từ 0,6 trở lên (≥ 30 cặp) thì merge #735 và đóng #536.
+
+### Kết quả kiểm lần 2 (04/12/2026): đủ để đóng S5-D08
+
+Tùng chấm lại 48 cặp (trung vị 14 giây/cặp). `agree` bỏ 5 nhãn chấm dưới 5 giây của Tùng và 5 nhãn
+của Duy.
+
+| So sánh | Số cặp | Kappa bậc hai | Kappa thường | Trùng nhãn | Lệch ≥ 2 |
+|---|---|---|---|---|---|
+| **Tùng – Thịnh (người–người)** | 57 | **0,752** | 0,411 | 60% | 0 |
+| Duy – Claude | 55 | 0,63 | 0,481 | 66% | 3 |
+| Thịnh – Claude | 62 | 0,664 | 0,49 | 65% | 4 |
+| Tùng – Claude | 57 | 0,621 | 0,257 | 46% | 4 |
+
+- Kappa người–người đạt mục tiêu ≥ 0,6. Kappa thường chỉ ở mức trung bình: người chấm hay lệch
+  nhau 1 bậc (2 ↔ 3, 1 ↔ 2) nhưng không lệch xa.
+- Cả ba người đều khớp với Claude ở mức ≥ 0,6 (kappa bậc hai), nên 620 nhãn Claude dùng được để
+  tính nDCG@10, với độ tin vừa phải. Người chấm cao hơn Claude trung bình 0,07–0,32 bậc, tức Claude
+  chặt tay hơn.
+- **Khi báo cáo:** 620 nhãn do Claude chấm theo hướng dẫn v1; người kiểm 174 nhãn hợp lệ (Duy 55,
+  Thịnh 62, Tùng 57); kappa người–người 0,752 trên 57 cặp chấm chồng.
+- Cặp lệch ≥ 2 bậc giữa người và Claude (`human_check.json`) đáng xem lại khi chốt hướng dẫn v2,
+  nhất là tin có chữ "Lead" trong tiêu đề nhưng mục Yêu cầu chỉ đòi khoảng 3 năm.
