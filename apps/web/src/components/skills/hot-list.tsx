@@ -30,7 +30,7 @@ export function HotList({
         return (
           <li
             key={r.skill_id}
-            className={cn("grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2 rounded-md px-2 py-1.5 text-sm", active && "bg-muted")}
+            className={cn("grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2 rounded-md px-2 py-1.5 text-sm", active && "bg-muted/50 ring-1 ring-border")}
           >
             <span className="pt-0.5 text-right text-xs tabular-nums text-muted-foreground">{i + 1}</span>
             <div className="grid min-w-0 gap-1">

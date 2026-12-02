@@ -74,7 +74,7 @@ export function MatchCard({
       <div className="flex flex-wrap content-start gap-2 sm:col-start-2 lg:col-start-3 lg:row-start-1 lg:justify-end">
         {r.public_id && <SaveJobButton publicId={r.public_id} initialSaved={saved} disabled={sample} />}
         {sample || !r.public_id ? (
-          <span className={cn(buttonVariants({ variant: "outline", size: "sm" }), "opacity-50")} title="Dữ liệu mẫu">
+          <span className={cn(buttonVariants({ variant: "outline", size: "sm" }), "opacity-50")} title="Dữ liệu mẫu" aria-disabled="true">
             Xem tin
           </span>
         ) : (
@@ -83,7 +83,7 @@ export function MatchCard({
           </Link>
         )}
         {sample || !r.public_id ? (
-          <span className={cn(buttonVariants({ variant: "outline", size: "sm" }), "opacity-50")} title="Dữ liệu mẫu">
+          <span className={cn(buttonVariants({ variant: "outline", size: "sm" }), "opacity-50")} title="Dữ liệu mẫu" aria-disabled="true">
             Chấm chi tiết
           </span>
         ) : (
@@ -97,7 +97,7 @@ export function MatchCard({
         )}
         {r.apply_url &&
           (sample ? (
-            <span className={cn(buttonVariants({ size: "sm" }), "opacity-50")} title="Dữ liệu mẫu">
+            <span className={cn(buttonVariants({ size: "sm" }), "opacity-50")} title="Dữ liệu mẫu" aria-disabled="true">
               Ứng tuyển ở trang gốc <ExternalLink aria-hidden />
             </span>
           ) : (
@@ -124,7 +124,7 @@ export function MatchCard({
             {missing.map((s) => (
               <span
                 key={s.skill_id}
-                className="rounded-full border border-destructive/60 bg-destructive/5 px-2 text-xs leading-5 text-destructive"
+                className="rounded-full border border-destructive/60 bg-destructive/5 px-2 text-xs leading-5 text-red-700 dark:text-red-400"
               >
                 {s.skill} · {s.level === "required" ? "bắt buộc" : "ưu tiên"}
               </span>

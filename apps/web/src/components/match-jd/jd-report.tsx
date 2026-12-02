@@ -158,7 +158,7 @@ export function JdReport({
           <h3 className="font-medium">Tóm tắt kỹ năng</h3>
           <ul className="grid gap-1.5">
             <li className="flex items-center gap-2">
-              <span className="rounded-full border border-destructive/60 bg-destructive/5 px-2 text-xs leading-5 text-destructive">
+              <span className="rounded-full border border-destructive/60 bg-destructive/5 px-2 text-xs leading-5 text-red-700 dark:text-red-400">
                 Còn thiếu {r.gap.missing.length}
               </span>
               {r.gap.missing.some((s) => s.level === "required") && (
@@ -186,7 +186,7 @@ export function JdReport({
             <div className="flex flex-wrap gap-2">
               <SaveJobButton publicId={actJob.public_id} initialSaved={saved} disabled={sample} />
               {sample ? (
-                <span className={cn(buttonVariants({ variant: "outline", size: "sm" }), "opacity-50")} title="Dữ liệu mẫu">
+                <span className={cn(buttonVariants({ variant: "outline", size: "sm" }), "opacity-50")} title="Dữ liệu mẫu" aria-disabled="true">
                   Xem tin
                 </span>
               ) : (
@@ -196,7 +196,7 @@ export function JdReport({
               )}
               {r.job.apply_url &&
                 (sample ? (
-                  <span className={cn(buttonVariants({ size: "sm" }), "opacity-50")} title="Dữ liệu mẫu">
+                  <span className={cn(buttonVariants({ size: "sm" }), "opacity-50")} title="Dữ liệu mẫu" aria-disabled="true">
                     Ứng tuyển ở trang gốc <ExternalLink aria-hidden />
                   </span>
                 ) : (

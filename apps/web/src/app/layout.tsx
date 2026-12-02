@@ -20,6 +20,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="vi" className={`${inter.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
+        {/* S7-H05: phím Tab đầu tiên hiện link này để bỏ qua menu, đi thẳng tới nội dung trang. */}
+        <a
+          href="#noi-dung"
+          className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+        >
+          Bỏ qua tới nội dung chính
+        </a>
         <SiteHeader />
         {!isSupabaseConfigured && (
           <div className="mx-auto w-full max-w-6xl px-4 pt-3">
@@ -31,7 +38,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </Alert>
           </div>
         )}
-        <main className="flex flex-1 flex-col">{children}</main>
+        <main id="noi-dung" tabIndex={-1} className="flex flex-1 flex-col outline-none">
+          {children}
+        </main>
       </body>
     </html>
   );
