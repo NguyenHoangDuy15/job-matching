@@ -139,10 +139,14 @@ nên nDCG@10 không đổi.
 | `r09-1267` | Cybersecurity (Mid) → Pentester (nhận người sắp tốt nghiệp) | Thịnh 3, Tùng 3 | **1** | Tin cấp Fresher |
 | `r10-2825` | BA/PO (Mid) → Business Analyst Urgent ("learn to…") | Tùng 3, Thịnh 2 | **1** | Tin cấp Fresher |
 
-**Chưa chốt (lệch vì vai trò hoặc yêu cầu cốt lõi, không phải cấp bậc):** hiện vẫn giữ nhãn Claude.
+**Lệch vì vai trò hoặc yêu cầu cốt lõi:** Duy chốt giữ nhãn Claude (04/12/2026), theo câu 1 và
+quy tắc must chính của hướng dẫn v1 (khác vai trò → tối đa 1; thiếu must chính → tối đa 2, thiếu
+phần lớn → 1).
 
-| Cặp | CV → tin | Người | Claude | Chỗ lệch |
+| Cặp | CV → tin | Người | Claude (chốt) | Chỗ lệch |
 |---|---|---|---|---|
-| `f01-2533` | Backend Java → Java Software Engineer – Data Management | Duy 3 | 1 | Thiếu yêu cầu cốt lõi "data management" |
-| `f02-2870` | Data Analyst → Data Scientist | Thịnh 3, Tùng 2 | 1 | DA ↔ DS: cùng lĩnh vực, khác vai trò |
-| `s09-2506` | DBA (Senior) → DevOps Engineer (nhận fresher) | Tùng 2, Thịnh 1 | 0 | Khác vai trò và lệch cấp |
+| `f01-2533` | Backend Java → Java Software Engineer – Data Management | Duy 3 | **1** | Thiếu yêu cầu cốt lõi "data management" |
+| `f02-2870` | Data Analyst → Data Scientist | Thịnh 3, Tùng 2 | **1** | DA ↔ DS: cùng lĩnh vực, khác vai trò |
+| `s09-2506` | DBA (Senior) → DevOps Engineer (nhận fresher) | Tùng 2, Thịnh 1 | **0** | Khác vai trò và lệch cấp |
+
+Cả 9 cặp lệch ≥ 2 bậc đã chốt; nhãn chốt đều là nhãn Claude, `gold.json` và nDCG@10 không đổi.
