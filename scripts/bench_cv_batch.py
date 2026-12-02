@@ -84,7 +84,7 @@ def load_files(dirs: list[str], n: int) -> list[tuple[str, bytes, str]]:
     return out
 
 
-def run(files, workers: int, batch_size: int, timeout: float) -> dict:
+def run(files, workers: int, batch_size: int, timeout: float, pipeline: bool = True) -> dict:
     from api.worker import ParsePool
     from batch.cv_worker import CvBatchWorker, WorkerConfig
     from embedding.embedder import from_env
@@ -99,7 +99,8 @@ def run(files, workers: int, batch_size: int, timeout: float) -> dict:
     try:
         store = MemStore(files)
         worker = CvBatchWorker(store, FileStorage(files), embedder,
-                               config=WorkerConfig(batch_size=batch_size, workers=workers),
+                               config=WorkerConfig(batch_size=batch_size, workers=workers,
+                                                   pipeline=pipeline),
                                parse_fn=pool.run)  # fmt: skip
         t = time.perf_counter()
         summary = worker.run_until_empty()
@@ -113,6 +114,7 @@ def run(files, workers: int, batch_size: int, timeout: float) -> dict:
     return {
         "workers": workers,
         "batch_size": batch_size,
+        "pipeline": pipeline,
         "n_cv": len(files),
         "warm_ok": ok,
         "warm_s": round(warm_s, 1),
@@ -139,6 +141,7 @@ def main() -> None:
     ap.add_argument("--workers", type=int, action="append")
     ap.add_argument("--batch-size", type=int, default=10)
     ap.add_argument("--timeout", type=float, default=60.0)
+    ap.add_argument("--no-pipeline", action="store_true", help="tắt chạy chồng (S6-D06) để so")
     args = ap.parse_args()
     from dotenv import load_dotenv
 
@@ -146,7 +149,8 @@ def main() -> None:
     files = load_files(args.dirs, args.n)
     print(f"{len(files)} CV từ {len({h for _, h, _ in files})} file khác nhau", flush=True)
     for w in args.workers or [1]:
-        print(json.dumps(run(files, w, args.batch_size, args.timeout), ensure_ascii=False),
+        print(json.dumps(run(files, w, args.batch_size, args.timeout, not args.no_pipeline),
+                         ensure_ascii=False),
               flush=True)  # fmt: skip
 
 

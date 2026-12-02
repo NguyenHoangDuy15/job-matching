@@ -82,6 +82,29 @@ class SkillMatcher:
                     accepted.add((m.start, m.end))
         return [m for m in raw if (m.start, m.end) in accepted]
 
+    def find_item(self, text: str | None) -> list[SkillMatch]:
+        """Như `find`, cho MỘT dòng là một mục của danh sách kỹ năng (mục Kỹ năng của CV viết mỗi
+        kỹ năng một dòng, hay gặp ở CV 2 cột): từ nhập nhằng ("Dart", "Excel", "Go") được nhận khi
+        nó chiếm CẢ dòng (bỏ gạch đầu dòng, dấu câu cuối), như `match_list`. Dạng chữ bắt buộc
+        (`rule.forms`), cụm loại và từ veto vẫn áp dụng (S6-D06)."""
+        found = self.find(text)
+        if not text:
+            return found
+        cased, lower = prepare(text)
+        core = re.match(r"^[\s\-–—•*·+▪●○◦]*(.*?)[\s.,;:]*$", lower, re.S)
+        lo, hi = core.start(1), core.end(1)
+        have = {(m.start, m.end) for m in found}
+        for key, start, end in self._processor.extract_keywords(lower, span_info=True):
+            if key in self._stops or (start, end) in have or (start, end) != (lo, hi):
+                continue
+            m = SkillMatch(self._owner[key].id, key, start, end, cased[start:end])
+            rule = self._owner[key].rule
+            if rule and rule.forms and m.surface not in rule.forms:
+                continue
+            if not self._rejected(m, lower):
+                found.append(m)
+        return sorted(found, key=lambda m: m.start)
+
     def skills(self, text: str | None) -> list[str]:
         """Id kỹ năng không trùng, theo thứ tự xuất hiện đầu tiên."""
         return list(dict.fromkeys(m.skill_id for m in self.find(text)))

@@ -101,6 +101,7 @@ class WorkerConfig:
     max_read_ct: int = MAX_READ_CT
     timezone: str = "Asia/Ho_Chi_Minh"
     workers: int = 1
+    pipeline: bool = True  # S6-D06: vector hóa lô trước chồng lên đọc lô sau
 
 
 @dataclass
@@ -153,6 +154,16 @@ class _Job:
     parsed: dict[str, Any] | None = None
     chunks: list[Chunk] = field(default_factory=list)
     vectors: list[list[float]] = field(default_factory=list)
+
+
+@dataclass
+class _Lot:
+    """Một lô message đi qua 4 bước; giữ thứ tự kết quả theo message."""
+
+    out: list[ProcessOutcome | None]
+    ready: list[_Job]
+    t0: float
+    embed_error: bool = False
 
 
 def _add(stats: dict[str, float], key: str, t0: float) -> None:
@@ -469,16 +480,23 @@ class CvBatchWorker:
            PDFium bị kill, không giữ Cloud Run Job tới hết giờ). Bước này không chạm DB.
         3. Cắt đoạn bằng hàm chung với API (`cv_record_chunks`) và vector hóa GỘP cả lô trong
            một lượt gọi model (embedder tự chia ≤ 50 đoạn mỗi request) thay vì 1 request / CV.
+           Không chạm DB: `run_until_empty` cho bước này chạy nền, chồng lên bước 2 của lô sau.
         4. Ghi từng CV trong giao dịch riêng (lỗi một CV không kéo cả lô), xóa message.
         """
         stats = stats if stats is not None else {}
+        lot = self._prepare(messages, stats)
+        self._embed_lot(lot, stats)
+        return self._commit_lot(lot, stats)
+
+    def _prepare(self, messages: list[QueueMessage], stats: dict[str, float]) -> _Lot:
+        """Bước 1–2 (luồng chính, có DB): kiểm message, tải + đọc CV song song."""
         t0 = time.perf_counter()
-        out: list[ProcessOutcome | None] = [None] * len(messages)
+        lot = _Lot(out=[None] * len(messages), ready=[], t0=t0)
         jobs: list[_Job] = []
         for i, msg in enumerate(messages):
             res = self._admit(msg, t0)
             if isinstance(res, ProcessOutcome):
-                out[i] = res
+                lot.out[i] = res
             else:
                 res.index = i
                 jobs.append(res)
@@ -496,53 +514,56 @@ class CvBatchWorker:
         else:
             results = []
         _add(stats, "parse_ms", t)
-        ready: list[_Job] = []
         for job, (kind, value) in zip(jobs, results, strict=True):
             if kind == "ok":
                 job.parsed = value
-                ready.append(job)
+                lot.ready.append(job)
             elif kind == "failed":
-                out[job.index] = self._fail(job, value, t0)
+                lot.out[job.index] = self._fail(job, value, t0)
             else:
                 self._store.mark_queued(job.record.cv_id)
-                out[job.index] = self._finish(job.msg, job.record.cv_id, "retry", value, t0)
+                lot.out[job.index] = self._finish(job.msg, job.record.cv_id, "retry", value, t0)
+        return lot
 
-        # 3. Cắt đoạn + vector hóa gộp cả lô
+    def _embed_lot(self, lot: _Lot, stats: dict[str, float]) -> None:
+        """Bước 3 (KHÔNG chạm DB, chạy nền được): cắt đoạn + một lượt vector hóa cho cả lô."""
         t = time.perf_counter()
         texts: list[str] = []
-        for job in ready:
+        for job in lot.ready:
             profile = job.parsed["profile"]
             job.chunks = cv_record_chunks(
                 job.parsed.get("sections"), profile.get("target_title"), profile.get("skills")
             )
             texts += [c.content for c in job.chunks]
         vectors: list[list[float]] = []
-        embed_error = False
         if texts:
             try:
                 vectors = self._embedder.embed(texts)
                 stats["embed_calls"] = stats.get("embed_calls", 0) + 1
             except EmbedderError:
-                embed_error = True
-            if not embed_error and len(vectors) != len(texts):
-                embed_error = True  # model trả thiếu vector: không ghi lệch đoạn ↔ vector
+                lot.embed_error = True
+            if not lot.embed_error and len(vectors) != len(texts):
+                lot.embed_error = True  # model trả thiếu vector: không ghi lệch đoạn ↔ vector
         _add(stats, "embed_ms", t)
         stats["chunks"] = stats.get("chunks", 0) + len(texts)
-        if embed_error:
-            for job in ready:
+        pos = 0
+        if not lot.embed_error:
+            for job in lot.ready:
+                job.vectors = vectors[pos : pos + len(job.chunks)]
+                pos += len(job.chunks)
+
+    def _commit_lot(self, lot: _Lot, stats: dict[str, float]) -> list[ProcessOutcome]:
+        """Bước 4 (luồng chính, có DB): ghi từng CV + xóa message; model lỗi → cả lô thử lại."""
+        t0 = lot.t0
+        if lot.embed_error:
+            for job in lot.ready:
                 self._store.mark_queued(job.record.cv_id)
-                out[job.index] = self._finish(
+                lot.out[job.index] = self._finish(
                     job.msg, job.record.cv_id, "retry", "embedder_unavailable", t0
                 )
-            ready = []
-        pos = 0
-        for job in ready:
-            job.vectors = vectors[pos : pos + len(job.chunks)]
-            pos += len(job.chunks)
-
-        # 4. Ghi từng CV + xóa message
+            lot.ready = []
         t = time.perf_counter()
-        for job in ready:
+        for job in lot.ready:
             try:
                 skills_saved = self._store.commit_parsed(
                     cv_id=job.record.cv_id,
@@ -556,11 +577,11 @@ class CvBatchWorker:
                 )
             except Exception:
                 self._store.mark_queued(job.record.cv_id)
-                out[job.index] = self._finish(
+                lot.out[job.index] = self._finish(
                     job.msg, job.record.cv_id, "retry", "db_commit_error", t0
                 )
                 continue
-            out[job.index] = self._finish(
+            lot.out[job.index] = self._finish(
                 job.msg,
                 job.record.cv_id,
                 "parsed",
@@ -570,7 +591,7 @@ class CvBatchWorker:
                 chunks_count=len(job.chunks),
             )
         _add(stats, "commit_ms", t)
-        return [o for o in out if o is not None]
+        return [o for o in lot.out if o is not None]
 
     def _admit(self, msg: QueueMessage, t0: float) -> ProcessOutcome | _Job:
         """Bước 1: kiểm message trước khi tải file. Trả ProcessOutcome nếu đã xử lý xong."""
@@ -662,22 +683,44 @@ class CvBatchWorker:
         return summary
 
     def run_until_empty(self, *, max_messages: int | None = None) -> RunSummary:
-        """Xử lý cho tới khi hàng đợi hết message (phù hợp chế độ chạy của Cloud Run Job)."""
+        """Xử lý cho tới khi hàng đợi hết message (phù hợp chế độ chạy của Cloud Run Job).
+
+        `config.pipeline` (S6-D06): vector hóa lô k chạy NỀN trong lúc đọc lô k+1 (vector hóa là
+        chờ mạng Workers AI, đọc CV là CPU), rồi mới ghi lô k. Ghi DB và đọc hàng đợi vẫn ở luồng
+        chính, theo đúng thứ tự lô."""
         total = RunSummary()
         t0 = time.perf_counter()
-        while True:
-            if max_messages is not None and total.processed >= max_messages:
-                break
-            batch_limit = self._cfg.batch_size
-            if max_messages is not None:
-                batch_limit = min(batch_limit, max_messages - total.processed)
-            messages = self._store.read_messages(
-                self._cfg.queue_name, self._cfg.vt_seconds, batch_limit
-            )
-            if not messages:
-                break
-            for outcome in self.process_batch(messages, total.stats):
-                total.record(outcome)
+        taken = 0
+        pending: tuple[_Lot, Any] | None = None
+        ex = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cv-embed")
+        try:
+            while max_messages is None or taken < max_messages:
+                batch_limit = self._cfg.batch_size
+                if max_messages is not None:
+                    batch_limit = min(batch_limit, max_messages - taken)
+                messages = self._store.read_messages(
+                    self._cfg.queue_name, self._cfg.vt_seconds, batch_limit
+                )
+                if not messages:
+                    break
+                taken += len(messages)
+                lot = self._prepare(messages, total.stats)
+                if not self._cfg.pipeline:
+                    self._embed_lot(lot, total.stats)
+                    for outcome in self._commit_lot(lot, total.stats):
+                        total.record(outcome)
+                    continue
+                if pending is not None:  # lô trước: chờ vector hóa xong rồi ghi
+                    pending[1].result()
+                    for outcome in self._commit_lot(pending[0], total.stats):
+                        total.record(outcome)
+                pending = (lot, ex.submit(self._embed_lot, lot, total.stats))
+            if pending is not None:
+                pending[1].result()
+                for outcome in self._commit_lot(pending[0], total.stats):
+                    total.record(outcome)
+        finally:
+            ex.shutdown(wait=True)
         _add(total.stats, "wall_ms", t0)
         return total
 

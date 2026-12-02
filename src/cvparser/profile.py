@@ -397,7 +397,10 @@ def _skills(
         folded = fold_keep_length(line)
         lead = len(raw) - len(raw.lstrip())
         skip = _non_skill_spans(line, pos, entries)
-        for m in matcher.find(line):
+        # Mục Kỹ năng: mỗi dòng là một mục danh sách → nhận cả từ nhập nhằng đứng riêng một dòng
+        # ("Dart", "Excel" trong CV 2 cột), như danh sách kỹ năng của tin (S6-D06)
+        in_skills = secs.section_at(pos + lead) == "skills"
+        for m in matcher.find_item(line) if in_skills else matcher.find(line):
             if any(a <= m.start and m.end <= b for a, b in skip):
                 continue
             section = secs.section_at(pos + lead + m.start)
