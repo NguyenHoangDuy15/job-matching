@@ -1,0 +1,34 @@
+# Giải thích vì sao việc hợp với CV (S7-D01, US-30). Model, giá, endpoint dùng chung config/llm.yaml.
+# Đầu vào LLM CHỈ là bảng bằng chứng của cặp CV–JD (src/explain/evidence.py): tên kỹ năng, nhóm
+# có bằng chứng / chưa rõ / thiếu, mức bắt buộc / ưu tiên, đoạn trích JD, số năm, điểm.
+# KHÔNG gửi đoạn trích CV: gói Gemini miễn phí được dùng nội dung gửi lên; giao diện đã hiện đoạn
+# trích CV cạnh câu giải thích.
+
+prompt_version: explain-v4 # đổi prompt / schema → đổi chuỗi này để không dùng lại cache cũ
+models: [gemini-3.5-flash-lite]
+budget_s: 4.0 # AC US-30: lần đầu ≤ 4 giây (gồm cả lượt gọi lại)
+min_retry_s: 1.5 # còn ít hơn số giây này thì không gọi lại, dùng câu mẫu
+retries: 1 # trượt kiểm tra → gọi lại 1 lần kèm danh sách lỗi
+max_rows: 20 # số kỹ năng tối đa trong bảng gửi LLM (bắt buộc trước, rồi theo nhóm)
+# Số kỹ năng mỗi nhóm gửi LLM (bắt buộc trước, rồi % thị trường). v2 gửi cả 20 dòng → LLM liệt kê
+# 5–12 kỹ năng một câu (8/30 rơi về câu mẫu); v3 3/3/3 → improve gộp chưa rõ + thiếu = 5–6 tên.
+max_per_group: {strong: 3, weak: 2, missing: 2}
+max_chars: 420 # fit + improve
+max_sentences: 3
+max_skills_per_part: 4 # S7-D01 đọc tay v1: liệt kê tới 10 kỹ năng một câu, khó đọc
+jd_quote_chars: 120
+
+# Từ chỉ mức thành thạo: bảng bằng chứng không chứng minh được mức độ → cấm.
+banned_phrases:
+  - thành thạo
+  - chuyên sâu
+  - xuất sắc
+  - giỏi
+  - am hiểu sâu
+  - expert
+  - proficient
+  - không biết # US-21: chỉ nói "CV chưa thể hiện", không nói người dùng không biết
+  - không có kỹ năng
+  - nhóm chưa rõ # thuật ngữ nội bộ của bảng (đọc tay v3)
+# Từ tiếng Latin không dấu hay gặp trong câu giải thích, không phải tên công nghệ (lớp kiểm 4).
+plain_words: [CV, JD, IT, Top, AI, OK, HR, Kinh] # "Kinh nghiệm" (tên mục CV)
