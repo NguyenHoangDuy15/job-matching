@@ -16,6 +16,7 @@ from api.main import app
 from api.match import MatchResponse
 from api.settings import Settings, get_settings
 from api.worker import ParsePool
+from ranking.components import load_ranker_config
 from ranking.engine import JobMeta, Snapshot
 from ranking.semantic import CvVectorCache, SemanticIndex
 from retrieval.bm25 import JobDoc, KeywordIndex
@@ -173,7 +174,8 @@ def test_returns_top_n_with_schema(make_client):
     r = _post(client)
     assert r.status_code == 200, r.text
     body = MatchResponse.model_validate(r.json())  # AC: đúng schema
-    assert body.request_id == 77 and body.corpus_size == 3 and body.engine_version == "ranker-v1.1"
+    assert body.request_id == 77 and body.corpus_size == 3
+    assert body.engine_version == load_ranker_config().version
     assert len(body.results) == 3  # kho chỉ có 3 tin: ít hơn N
     assert [x.rank for x in body.results] == [1, 2, 3]
     assert body.results[0].job_id == 1 and body.results[0].title == "Data Engineer"
@@ -206,7 +208,7 @@ def test_top_n_cut_and_saved_payload(make_client):
     saved = dict(fake.calls)["save_match"]
     assert saved["p_top_n"] == 10 and len(saved["p_results"]) == 10
     assert saved["p_filters"] == {"provinces": [1], "work_modes": ["onsite"]}
-    assert saved["p_weights"] == {"K": 0.25, "M": 0.35, "E": 0.3, "X": 0.1}
+    assert saved["p_weights"] == load_ranker_config().weights
     assert saved["p_results"][0].keys() >= {"rank", "job_id", "score", "k", "m", "e", "x", "gap"}
 
 

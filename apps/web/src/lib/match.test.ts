@@ -16,6 +16,7 @@ import {
   scoreOf,
   toMatchRequest,
   weightsFor,
+  weightsOfVersion,
 } from "./match.ts";
 import { loginHref, matchError, matchErrorFromHttp, parseSimulation } from "./match-errors.ts";
 import { MOCK_CORPUS_SIZE, mockMatchJobs } from "./match-mock.ts";
@@ -59,12 +60,14 @@ test("chọn CV: chỉ CV đã đọc xong, CV trên URL trước, rồi CV chí
   assert.equal(pickCv([], CV), null);
 });
 
-test("điểm H: chia lại trọng số khi có thành phần null", () => {
-  assert.equal(scoreOf({ K: 0.9, M: 0.8, E: 0.85, X: 1 }), 86);
-  assert.equal(scoreOf({ K: 0.7, M: 0.6, E: 0.8, X: null }), 69.4);
+test("điểm H (ranker-v1.2): chia lại trọng số khi có thành phần null, M trọng số 0 không cộng", () => {
+  assert.equal(scoreOf({ K: 0.9, M: 0.8, E: 0.85, X: 1 }), 87.8); // 100 × (0,25·0,9 + 0,65·0,85 + 0,1·1)
+  assert.equal(scoreOf({ K: 0.7, M: 0.6, E: 0.8, X: null }), 77.2); // (0,25·0,7 + 0,65·0,8) / 0,9
   const w = weightsFor({ K: 0.7, M: 0.6, E: 0.8, X: null });
   assert.equal(w.X, undefined);
-  assert.ok(Math.abs((w.K ?? 0) + (w.M ?? 0) + (w.E ?? 0) - 1) < 1e-9);
+  assert.equal(w.M, undefined);
+  assert.ok(Math.abs((w.K ?? 0) + (w.E ?? 0) - 1) < 1e-9);
+  assert.deepEqual(weightsFor({ K: null, M: 0.8, E: null, X: null }), { M: 1 }); // dự phòng như API
   assert.equal(scoreOf({ K: null, M: null, E: null, X: null }), 0);
 });
 
@@ -76,7 +79,7 @@ test("mock theo contract: lọc tỉnh (remote / không ghi tỉnh luôn qua), l
   assert.deepEqual(all.results.map((r) => r.rank), all.results.map((_, i) => i + 1));
   assert.ok(all.results.every((r, i) => i === 0 || all.results[i - 1].score >= r.score));
   assert.match(all.note, /không phải xác suất trúng tuyển/);
-  assert.equal(all.results[0].score, 86);
+  assert.equal(all.results[0].score, 87.8); // ranker-v1.2
   assert.equal(all.results[0].valid_through, "2026-12-14");
 
   const top5 = mockMatchJobs({ cv_id: CV, top_n: 5, filters: { provinces: [], work_modes: [] } }, today);
@@ -103,9 +106,9 @@ test("thẻ kết quả: công thức, trọng số, tên chip kỹ năng, bắt
 
   const noX = { components: { K: 0.7, M: 0.6, E: 0.8, X: null }, weights_used: { K: 0.2778, M: 0.3889, E: 0.3333 } };
   assert.equal(formulaText(displayWeights(noX)), "100 × (0,28 × K + 0,39 × M + 0,33 × E)");
-  // API không gửi weights_used: tự chia lại, bỏ X.
+  // API không gửi weights_used: tự chia lại theo ranker-v1.2, bỏ X (null) và M (trọng số 0).
   const w = displayWeights({ components: noX.components, weights_used: {} });
-  assert.deepEqual(Object.keys(w), ["K", "M", "E"]);
+  assert.deepEqual(Object.keys(w), ["K", "E"]);
 
   assert.equal(matchedLabel({ skill: "Spark", via: "PySpark" }), "Spark (qua PySpark)");
   assert.equal(matchedLabel({ skill: "Python", via: null }), "Python");
@@ -116,6 +119,15 @@ test("thẻ kết quả: công thức, trọng số, tên chip kỹ năng, bắt
     { skill: "SQL", level: "required" as const },
   ]);
   assert.deepEqual(sorted.map((s) => s.skill), ["Java", "SQL", "Kafka", "Redis"]);
+});
+
+test("trọng số theo phiên bản engine: báo cáo đã lưu dựng lại đúng công thức đã chấm", () => {
+  const c = { K: 0.9, M: 0.8, E: 0.85, X: 1 };
+  const r3 = (w: Record<string, number | undefined>) =>
+    Object.fromEntries(Object.entries(w).map(([k, v]) => [k, Math.round((v ?? 0) * 1000) / 1000]));
+  assert.deepEqual(r3(weightsFor(c, weightsOfVersion("ranker-v1.1"))), { K: 0.25, M: 0.35, E: 0.3, X: 0.1 });
+  assert.deepEqual(r3(weightsFor(c, weightsOfVersion("hr-rank-v2+ranker-v1.2"))), { K: 0.25, E: 0.65, X: 0.1 });
+  assert.deepEqual(weightsOfVersion(undefined), weightsOfVersion("ranker-v1.2"));
 });
 
 test("lỗi chấm điểm: đổi mã HTTP theo bảng lỗi, cho Thử lại đúng chỗ", () => {

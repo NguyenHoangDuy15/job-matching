@@ -102,3 +102,41 @@ def test_pairwise_agreement_with_human_labels():
     assert res == {"accuracy": 1.0, "pairs": 2}
     rev = pairwise_agreement(by_cv, human, lambda r: r["E"])  # xếp ngược
     assert rev["accuracy"] == 0.0
+
+
+# ---- S6-D05: grid search --------------------------------------------------------------------
+def test_weight_grid_is_full_simplex():
+    from eval.ranking_eval import weight_grid
+
+    g = weight_grid(0.05)
+    assert len(g) == 1771  # C(23, 3): K + M + E + X = 20 bước, mỗi trọng số ≥ 0
+    assert all(abs(sum(w.values()) - 1) < 1e-9 and min(w.values()) >= 0 for w in g)
+    assert len({tuple(sorted(w.items())) for w in g}) == len(g)
+    assert len(weight_grid(0.25)) == 35
+
+
+def test_grid_search_picks_best_on_dev_only_with_preregistered_tiebreak():
+    from eval.ranking_eval import grid_search
+
+    # dev: E xếp đúng, M xếp ngược → bộ tốt nhất không có M
+    dev_rows = [_row("d-1", 1, k=0.5, m=0.0, e=0.9, x=1), _row("d-2", 2, k=0.5, m=1.0, e=0.1, x=1)]
+    # test: ngược lại (để chắc grid search KHÔNG nhìn test)
+    test_rows = [_row("t-1", 3, k=0.5, m=1.0, e=0.1, x=1), _row("t-2", 4, k=0.5, m=0.0, e=0.9, x=1)]
+    by_cv = {"r01": dev_rows, "r02": test_rows}
+    gold = {"d-1": 3, "d-2": 0, "t-1": 3, "t-2": 0}
+    rows = grid_search(by_cv, gold, ["r01"], CFG, step=0.25)
+    best = rows[0]
+    assert best["ndcg"] == 1.0 and best["weights"]["E"] > best["weights"]["M"]
+    tied = [r for r in rows if r["ndcg"] == best["ndcg"] and r["p"] == best["p"]]
+    assert best["l1_from_current"] == min(
+        r["l1_from_current"] for r in tied
+    )  # hòa → gần v hiện tại
+
+
+def test_should_update_rule():
+    from eval.ranking_eval import should_update
+
+    before = {"ndcg": 0.70, "p": 0.60}
+    assert should_update(before, {"ndcg": 0.71, "p": 0.60})  # đúng ngưỡng 0,01, P@10 giữ
+    assert not should_update(before, {"ndcg": 0.709, "p": 0.70})  # tăng chưa đủ 0,01
+    assert not should_update(before, {"ndcg": 0.80, "p": 0.59})  # P@10 giảm

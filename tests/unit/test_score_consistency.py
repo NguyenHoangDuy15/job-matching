@@ -267,7 +267,7 @@ def test_no_skills_tier3_rescues(make_client, restore_labeler):
     body = _single(client, jd_text=NO_SKILL_JD).json()
     codes = {w["code"] for w in body["warnings"]}
     assert "no_skills" not in codes
-    assert body["components"]["M"] is not None and "M" in body["weights_used"]
+    assert body["components"]["M"] is not None  # Tầng 3 cứu được kỹ năng: M tính được
 
 
 def test_no_skills_tier3_down(make_client, restore_labeler):

@@ -65,16 +65,37 @@ export type MatchResponse = {
 
 // ---- Công thức (config/ranker_config.yaml) ----
 
-export const BASE_WEIGHTS: Record<ComponentKey, number> = { K: 0.25, M: 0.35, E: 0.3, X: 0.1 };
+// ranker-v1.2 (S6-D05, reports/en06_weights.md): M = 0 — vẫn tính và hiện kỹ năng khớp / thiếu, không
+// cộng vào điểm. API luôn gửi weights_used; hằng này chỉ dùng cho dữ liệu mẫu và khi thiếu weights_used.
+export const BASE_WEIGHTS: Record<ComponentKey, number> = { K: 0.25, M: 0, E: 0.65, X: 0.1 };
+
+/** Trọng số theo phiên bản engine: báo cáo đã lưu (không lưu weights_used) dựng lại đúng công thức đã
+ * chấm ra điểm đó, kể cả lượt chấm trước v1.2. Phiên bản lạ / thiếu → BASE_WEIGHTS. */
+export const WEIGHTS_BY_VERSION: Record<string, Record<ComponentKey, number>> = {
+  "ranker-v1.0": { K: 0.25, M: 0.35, E: 0.3, X: 0.1 },
+  "ranker-v1.1": { K: 0.25, M: 0.35, E: 0.3, X: 0.1 },
+  "ranker-v1.2": BASE_WEIGHTS,
+};
+
+export function weightsOfVersion(engineVersion?: string | null): Record<ComponentKey, number> {
+  const key = Object.keys(WEIGHTS_BY_VERSION).find((v) => engineVersion?.includes(v));
+  return key ? WEIGHTS_BY_VERSION[key] : BASE_WEIGHTS;
+}
 
 /** Câu bắt buộc hiện trên trang (US-16). API gửi trong `note`; thiếu thì dùng câu này. */
 export const SCORE_DISCLAIMER = "Điểm là mức phù hợp theo công thức, không phải xác suất trúng tuyển.";
 
-/** Bỏ thành phần null rồi chia lại trọng số cho tổng = 1 (giống weights_used của API). */
-export function weightsFor(components: Components): Partial<Record<ComponentKey, number>> {
-  const keys = (Object.keys(BASE_WEIGHTS) as ComponentKey[]).filter((k) => components[k] != null);
-  const total = keys.reduce((sum, k) => sum + BASE_WEIGHTS[k], 0);
-  return Object.fromEntries(keys.map((k) => [k, total ? BASE_WEIGHTS[k] / total : 0]));
+/** Bỏ thành phần null và thành phần trọng số 0 rồi chia lại cho tổng = 1 (giống weights_used của API,
+ * ranking.components.combine). Chỉ còn thành phần trọng số 0 thì chia đều cho chúng (dự phòng). */
+export function weightsFor(
+  components: Components,
+  base: Record<ComponentKey, number> = BASE_WEIGHTS,
+): Partial<Record<ComponentKey, number>> {
+  const present = (Object.keys(base) as ComponentKey[]).filter((k) => components[k] != null);
+  const keys = present.filter((k) => base[k] > 0);
+  if (!keys.length) return Object.fromEntries(present.map((k) => [k, 1 / present.length]));
+  const total = keys.reduce((sum, k) => sum + base[k], 0);
+  return Object.fromEntries(keys.map((k) => [k, base[k] / total]));
 }
 
 /** H = 100 × Σ wᵢ·xᵢ trên thành phần xác định, làm tròn 1 chữ số. */

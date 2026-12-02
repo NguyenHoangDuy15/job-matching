@@ -1,6 +1,6 @@
-# Cấu hình xếp hạng Top N (US-16). H = 100 × (0,25 K + 0,35 M + 0,30 E + 0,10 X).
+# Cấu hình xếp hạng Top N (US-16). H = 100 × (0,25 K + 0,65 E + 0,10 X); M = 0 (S6-D05).
 # Đổi file này phải ghi số đo trước/sau trong PR (checklist DoD).
-version: ranker-v1.1  # v1.1 (S4-D06): X tính cả cấp bậc Lead / Manager của tin
+version: ranker-v1.2  # v1.2 (S6-D05): trọng số grid search trên nửa dev EN-06; v1.1 (S4-D06): X tính cả cấp bậc Lead / Manager
 
 # K · điểm Từ khóa (S4-D01): BM25 (bm25s) trên tin đang mở, K = phân vị điểm BM25 trên TOÀN kho.
 keyword:
@@ -33,7 +33,12 @@ keyword:
 
 # H = 100 × Σ wᵢ·điểmᵢ / Σ wᵢ, chỉ trên các thành phần XÁC ĐỊNH (S4-D03): JD không có kỹ năng → bỏ
 # M; JD không ghi số năm → bỏ X; trọng số còn lại chia lại cho đủ 1, không phạt JD viết sơ sài.
-weights: {K: 0.25, M: 0.35, E: 0.30, X: 0.10}
+# S6-D05 (EN-06): grid search 1.771 bộ (bước 0,05) CHỈ trên nửa dev tập nhãn EN-04, báo trên nửa
+# test: nDCG@10 0,712 → 0,832 (p = 0,003), P@10 0,593 → 0,720; nhãn người xếp đúng 55,8% → 65,5%
+# cặp. M (khớp kỹ năng) = 0: mọi bộ gần đỉnh đều có M = 0 (xếp chỉ bằng M: nDCG@10 0,687, kém nhất).
+# M VẪN được tính và hiển thị (kỹ năng khớp / thiếu, skill gap, bảng 3 nhóm của HR), chỉ không cộng
+# vào H. Chi tiết, số trước/sau: reports/en06_weights.md. Trước đó (v1.1): K 0,25 M 0,35 E 0,30 X 0,10.
+weights: {K: 0.25, M: 0.0, E: 0.65, X: 0.10}
 
 # X · kinh nghiệm: X = min(1, năm CV / năm yêu cầu). Năm yêu cầu = max(số năm tin ghi, mức sàn theo
 # cấp bậc của tin). S4-D06: tin Lead / Trưởng nhóm / Manager thường chỉ ghi 3–4 năm tối thiểu nên

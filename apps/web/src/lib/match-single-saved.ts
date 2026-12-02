@@ -1,7 +1,7 @@
 // Mở lại một lượt Chấm độ khớp đã lưu (S5-H05 · US-20 · wireframe_match_jd màn 5).
 // Đọc: api.get_single_match(id) (migration 0022) cho trang /cham-do-khop/{id};
 // danh sách: api.v_my_single_history (migration 0027). Import có đuôi .ts để `node --test` chạy được.
-import { SCORE_DISCLAIMER, type ComponentKey, type Components } from "./match.ts";
+import { SCORE_DISCLAIMER, weightsFor, weightsOfVersion, type ComponentKey, type Components } from "./match.ts";
 import type { SingleMatchResponse, SingleWarning } from "./match-single.ts";
 import type { SkillGap } from "./skill-gap.ts";
 
@@ -89,7 +89,8 @@ export function fromSaved(s: SavedSingleMatch, opts: { cvConfirmed: boolean; tod
     },
     score: Number(s.score),
     components: s.components,
-    weights_used: {}, // displayWeights tự chia lại từ components
+    // DB không lưu weights_used: dựng lại theo ĐÚNG phiên bản engine đã chấm lượt này (v1.1 ≠ v1.2)
+    weights_used: weightsFor(s.components, weightsOfVersion(s.engine_version)),
     explanation: s.explanation ?? "",
     skills_matched: [...gap.weak, ...gap.strong],
     skills_missing: gap.missing,

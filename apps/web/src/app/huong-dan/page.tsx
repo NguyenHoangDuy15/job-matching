@@ -16,7 +16,10 @@ export const metadata: Metadata = { title: "Hướng dẫn" };
 
 type Step = { title: string; body: React.ReactNode; href?: string; link?: string };
 
-const pct = (k: ComponentKey) => `${Math.round(BASE_WEIGHTS[k] * 100)}%`;
+const pct = (k: ComponentKey) => (BASE_WEIGHTS[k] > 0 ? `${Math.round(BASE_WEIGHTS[k] * 100)}%` : "không cộng điểm");
+// Thành phần trọng số 0 (ranker-v1.2: M) vẫn tính và hiện kỹ năng khớp / thiếu, chỉ không cộng vào điểm.
+const SCORED_KEYS = COMPONENT_KEYS.filter((k) => BASE_WEIGHTS[k] > 0);
+const UNSCORED_KEYS = COMPONENT_KEYS.filter((k) => BASE_WEIGHTS[k] === 0);
 
 const STEPS: Record<GuideRole, Step[]> = {
   "nguoi-tim-viec": [
@@ -243,8 +246,15 @@ export default async function GuidePage({ searchParams }: PageProps<"/huong-dan"
           Điểm phù hợp tính thế nào
         </h2>
         <p className="w-fit max-w-full rounded-lg bg-foreground px-3 py-2 text-sm font-medium wrap-break-word text-background">
-          Điểm = 100 × ({COMPONENT_KEYS.map((k) => `${BASE_WEIGHTS[k].toLocaleString("vi-VN")} × ${k}`).join(" + ")})
+          Điểm = 100 × ({SCORED_KEYS.map((k) => `${BASE_WEIGHTS[k].toLocaleString("vi-VN")} × ${k}`).join(" + ")})
         </p>
+        {UNSCORED_KEYS.length > 0 && (
+          <p className="max-w-3xl text-sm text-muted-foreground">
+            {UNSCORED_KEYS.map((k) => `${k} (${COMPONENT_INFO[k].label.toLowerCase()})`).join(", ")} vẫn được tính để hiện
+            kỹ năng khớp và còn thiếu, nhưng không cộng vào điểm: đánh giá trên tập nhãn cho thấy bỏ thành phần này khỏi điểm
+            thì xếp hạng sát nhận định của người hơn.
+          </p>
+        )}
         <p className="max-w-3xl text-sm text-muted-foreground">
           Mỗi thành phần là một số từ 0 đến 1. Cùng công thức này dùng cho Việc phù hợp, Chấm độ khớp và xếp hạng ứng viên
           của nhà tuyển dụng. Trên thẻ kết quả, bấm nút ⓘ cạnh tên thành phần để xem lại giải thích.
