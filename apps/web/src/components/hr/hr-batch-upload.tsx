@@ -590,21 +590,37 @@ export function HrBatchUpload({
             </Alert>
           )}
 
-          {doneAll && (
+          {doneAll && batchId && (
             <Alert>
               <CheckCircle2 aria-hidden />
               <AlertTitle>
                 Đã tải lên {counts.queued} CV vào hàng đợi xử lý
                 {counts.failed > 0 ? ` (${counts.failed} file lỗi có thể thử lại)` : ""}
               </AlertTitle>
-              <AlertDescription>
-                Mã lô: <code className="font-mono text-xs">{batchId}</code>.
-                {counts.duplicate > 0 && ` Đã bỏ qua ${counts.duplicate} file trùng nội dung trong JD.`}
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Mã lô: <code className="font-mono text-xs">{batchId}</code>.
+                  {counts.duplicate > 0 && ` Đã bỏ qua ${counts.duplicate} file trùng nội dung trong JD.`}
+                </span>
+                <Link
+                  href={`/hr/tin-tuyen-dung/${jobId}/lo-cv/${batchId}`}
+                  className={buttonVariants({ size: "xs" })}
+                >
+                  Xem tiến độ xử lý lô →
+                </Link>
               </AlertDescription>
             </Alert>
           )}
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
+            {batchId && (
+              <Link
+                href={`/hr/tin-tuyen-dung/${jobId}/lo-cv/${batchId}`}
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                Theo dõi tiến độ lô
+              </Link>
+            )}
             <Button type="button" disabled={!canUpload} onClick={() => void startUpload()}>
               {uploading && <LoaderCircle className="animate-spin" aria-hidden />}
               {uploading

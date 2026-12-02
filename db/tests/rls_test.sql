@@ -2010,6 +2010,59 @@ reset role;
 insert into results select 'S6-T02 refresh_cv_batch_status: đang còn queued → processing',
   app.refresh_cv_batch_status(current_setting('test.hr_batch')::uuid), 'processing';
 
+-- Test nhóm 15 (S6-T03, migration 0035): tiến độ lô CV (v_hr_cv_batch_progress, hr_retry_batch_cv)
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+insert into results select 'S6-T03 v_hr_cv_batch_progress: HR A thấy tiến độ lô của mình',
+  total_files::text || '|' || queued_count::text || '|' || parse_status, '1|1|queued'
+  from api.v_hr_cv_batch_progress
+ where batch_id = current_setting('test.hr_batch')::uuid;
+reset role;
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000c","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000b"}';
+insert into results select 'S6-T03 v_hr_cv_batch_progress: HR B không thấy lô của A',
+  count(*)::text, '0'
+  from api.v_hr_cv_batch_progress
+ where batch_id = current_setting('test.hr_batch')::uuid;
+do $$
+declare v_state text;
+begin
+  perform api.hr_retry_batch_cv('c1000000-0000-0000-0000-000000000001'::uuid);
+  insert into results values ('S6-T03 hr_retry_batch_cv: HR B không retry được CV của A', 'ok', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-T03 hr_retry_batch_cv: HR B không retry được CV của A', v_state, 'P0002');
+end $$;
+reset role;
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+insert into results select 'S6-T03 v_hr_cv_batch_progress: seeker nhận 0 dòng',
+  count(*)::text, '0'
+  from api.v_hr_cv_batch_progress;
+reset role;
+
+set role anon;
+set request.jwt.claims = '{}';
+do $$ begin
+  perform 1 from api.v_hr_cv_batch_progress;
+  insert into results values ('S6-T03 v_hr_cv_batch_progress: anon bị chặn', 'đọc được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('S6-T03 v_hr_cv_batch_progress: anon bị chặn', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
+-- Chuyển CV sang failed (giả lập worker) → HR A retry thành công về queued
+update app.cvs set parse_status = 'failed', parse_error = 'corrupt_file'
+ where id = 'c1000000-0000-0000-0000-000000000001'::uuid;
+select app.refresh_cv_batch_status(current_setting('test.hr_batch')::uuid);
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+insert into results select 'S6-T03 hr_retry_batch_cv: HR A retry CV lỗi về queued',
+  api.hr_retry_batch_cv('c1000000-0000-0000-0000-000000000001'::uuid) ->> 'parse_status', 'queued';
+reset role;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 
