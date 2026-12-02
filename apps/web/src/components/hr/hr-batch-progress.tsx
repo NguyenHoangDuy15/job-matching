@@ -209,6 +209,14 @@ export function HrBatchProgress({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {summary.parsed > 0 && (
+            <Link
+              href={`/hr/tin-tuyen-dung/${jobId}/ung-vien`}
+              className={buttonVariants({ size: "sm" })}
+            >
+              Xem xếp hạng ({summary.parsed} CV) →
+            </Link>
+          )}
           <Button
             type="button"
             variant="outline"
