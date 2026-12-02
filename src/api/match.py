@@ -101,13 +101,11 @@ class MatchResponse(BaseModel):
 
 # ---- Vector CV ----------------------------------------------------------------------
 def cv_chunk_list(cv: dict):
-    """Đoạn CV ≤ 300 token. Đếm token bằng ước lượng DƯ (approx_tokens), không nạp tokenizer
-    bge-m3: tokenizer đó tốn khoảng 400 MB RAM, quá giới hạn 512 MB của máy chủ (S4-D05). Đếm
-    dư nên đoạn không bao giờ vượt giới hạn thật, chỉ có thể nhiều đoạn hơn một chút."""
-    from embedding.chunker import approx_tokens, cv_chunks
+    """Đoạn CV ≤ 300 token: hàm chung `embedding.chunker.cv_record_chunks` (worker lô CV của HR
+    dùng cùng hàm, S6-D03)."""
+    from embedding.chunker import cv_record_chunks
 
-    names = [s.get("name") or s["skill_id"] for s in cv.get("skills") or []]
-    return cv_chunks(cv.get("sections") or {}, cv.get("target_title"), names, count=approx_tokens)
+    return cv_record_chunks(cv.get("sections"), cv.get("target_title"), cv.get("skills"))
 
 
 def cv_vectors(sb: SupabaseClient, cv: dict, cache, timings: dict) -> np.ndarray | None:

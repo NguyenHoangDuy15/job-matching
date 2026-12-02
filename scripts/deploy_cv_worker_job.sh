@@ -24,9 +24,12 @@ CF_TOKEN_SECRET="${CF_TOKEN_SECRET:-job-matching-cf-api-token}"
 SUPABASE_URL="${SUPABASE_URL:-}"
 CF_ACCOUNT_ID="${CF_ACCOUNT_ID:-}"
 MEMORY="${MEMORY:-2Gi}"
-CPU="${CPU:-1}"
+# S6-D03: 2 vCPU → 2 tiến trình đọc CV song song (mỗi tiến trình ~190 MB RSS sau khi nạp mô
+# hình, đo 02/12); 50 CV ≤ 60 giây kể cả khởi động lạnh. 2Gi dư cho 2 tiến trình + vector hóa.
+CPU="${CPU:-2}"
 TASK_TIMEOUT="${TASK_TIMEOUT:-900s}"
-BATCH_SIZE="${BATCH_SIZE:-5}"
+BATCH_SIZE="${BATCH_SIZE:-10}"
+PARSE_TIMEOUT="${PARSE_TIMEOUT:-60}"
 VT_SECONDS="${VT_SECONDS:-120}"
 
 TAG="${TAG:-$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M)}"
@@ -60,5 +63,5 @@ g run jobs deploy "$JOB_NAME" \
   --set-env-vars "$ENV_VARS" \
   --set-secrets "$SECRETS" \
   --command python \
-  --args="scripts/run_cv_parse_worker.py,--once,--batch-size=${BATCH_SIZE},--vt=${VT_SECONDS},--workers=${CPU}" \
+  --args="scripts/run_cv_parse_worker.py,--once,--batch-size=${BATCH_SIZE},--vt=${VT_SECONDS},--workers=${CPU},--parse-timeout=${PARSE_TIMEOUT}" \
   --tasks 1 --max-retries 0 --task-timeout "$TASK_TIMEOUT" --memory "$MEMORY" --cpu "$CPU"

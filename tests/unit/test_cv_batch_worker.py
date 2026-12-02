@@ -21,7 +21,7 @@ from batch.cv_worker import (
     WorkerConfig,
     effective_workers,
 )
-from embedding.chunker import Chunk, approx_tokens
+from embedding.chunker import Chunk
 from embedding.embedder import EmbedderError, FakeEmbedder
 
 ORG_A = "10000000-0000-0000-0000-00000000000a"
@@ -219,7 +219,6 @@ def test_20_valid_messages_end_parsed_and_deleted_in_order():
         FakeEmbedder(),
         config=WorkerConfig(batch_size=5),
         parse_fn=_fake_parse_ok,
-        token_counter=approx_tokens,
         today_fn=lambda: date(2026, 12, 8),
     )
     summary = worker.run_until_empty()
@@ -250,7 +249,6 @@ def test_1_corrupt_file_does_not_block_19_valid_files():
         FakeEmbedder(),
         config=WorkerConfig(batch_size=5),
         parse_fn=_fake_parse_ok,
-        token_counter=approx_tokens,
     )
     summary = worker.run_until_empty()
 
@@ -276,7 +274,6 @@ def test_redelivered_message_is_idempotent_no_duplicate_skills_or_chunks():
         storage,
         FakeEmbedder(),
         parse_fn=_fake_parse_ok,
-        token_counter=approx_tokens,
     )
     out1 = worker.process_message(msg1)
     skills_after_1 = len(store.cvs[cv_id].skills)
@@ -326,7 +323,6 @@ def test_temporary_storage_and_embedder_errors_leave_message_for_retry():
         storage,
         FakeEmbedder(),
         parse_fn=_fake_parse_ok,
-        token_counter=approx_tokens,
     )
     out1 = worker.process_message(msg)
     assert out1.status == "retry"
@@ -349,7 +345,6 @@ def test_temporary_storage_and_embedder_errors_leave_message_for_retry():
         storage,
         BrokenEmbedder(),
         parse_fn=_fake_parse_ok,
-        token_counter=approx_tokens,
     )
     out2 = worker2.process_message(msg)
     assert out2.status == "retry"

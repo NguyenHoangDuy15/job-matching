@@ -194,3 +194,21 @@ def cv_chunks(
         for i, content in enumerate(_pack(units, prefix, max_tokens, count)):
             out.append(Chunk(name, i, content))
     return out
+
+
+def cv_record_chunks(
+    sections: dict[str, list[str] | str] | None,
+    target_title: str | None,
+    skills: list[dict] | tuple[dict, ...] | None,
+) -> list[Chunk]:
+    """Đoạn CV dùng CHUNG cho API (/match/*, hồ sơ người tìm việc) và worker đọc lô CV của HR
+    (S6-D03). Cùng hồ sơ ra cùng nội dung đoạn, nên vector đã lưu ở `app.cv_chunks` dùng lại được
+    và E của cùng cặp CV–JD trùng nhau giữa hai phía (S6-D01).
+
+    - Kỹ năng sắp theo `skill_id`: đúng thứ tự RPC `api.get_cv_for_match` trả (`order by slug`),
+      không phụ thuộc thứ tự bộ đọc CV tìm thấy kỹ năng.
+    - Đếm token bằng ước lượng DƯ `approx_tokens`, không nạp tokenizer bge-m3 (~400 MB RAM, máy
+      chủ 512 MB, S4-D05). Đếm dư nên đoạn không vượt giới hạn thật, chỉ có thể nhiều đoạn hơn."""
+    ordered = sorted(skills or [], key=lambda s: s["skill_id"])
+    names = [s.get("name") or s["skill_id"] for s in ordered]
+    return cv_chunks(sections or {}, target_title, names, count=approx_tokens)
