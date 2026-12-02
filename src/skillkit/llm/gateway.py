@@ -106,6 +106,12 @@ class GeminiClient:
         self._http = http or httpx.Client()
 
     def generate(self, model: str, prompt: str, schema: dict, gen: dict, timeout: float):
+        """Tầng 3: mảng kỹ năng (khác mảng → [])."""
+        items, usage = self.generate_json(model, prompt, schema, gen, timeout)
+        return items if isinstance(items, list) else [], usage
+
+    def generate_json(self, model: str, prompt: str, schema: dict, gen: dict, timeout: float):
+        """→ (JSON model trả, đúng kiểu schema yêu cầu: mảng hay object; token vào/ra)."""
         body = {
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {**gen, "responseMimeType": "application/json",
@@ -129,13 +135,13 @@ class GeminiClient:
         u = data.get("usageMetadata") or {}
         out = int(u.get("candidatesTokenCount") or 0) + int(u.get("thoughtsTokenCount") or 0)
         usage = {"input": int(u.get("promptTokenCount") or 0), "output": out}
-        return items if isinstance(items, list) else [], usage
+        return items, usage
 
 
 # ---- Cache + chi phí -------------------------------------------------------------------------
 class LlmStore(Protocol):
-    def get(self, key: bytes, model: str) -> list | None: ...
-    def put(self, key: bytes, model: str, items: list) -> None: ...
+    def get(self, key: bytes, model: str) -> list | dict | None: ...
+    def put(self, key: bytes, model: str, items: list | dict) -> None: ...
     def usage(
         self, model: str, tokens_in: int, tokens_out: int, cost: float, hit: bool
     ) -> None: ...
@@ -162,7 +168,8 @@ class PgStore:
     """ops.llm_cache / ops.llm_usage. API dùng role matcher_ro (migration 0026 cấp đúng 2 bảng
     này); bước crawl dùng kết nối sẵn có. Lỗi DB: ghi log, bỏ qua (không chặn kết quả)."""
 
-    def __init__(self, conninfo: str | None = None, conn=None):
+    def __init__(self, conninfo: str | None = None, conn=None, purpose: str = PURPOSE):
+        self.purpose = purpose  # jd_extract (Tầng 3) | explain (giải thích S7-D01)
         self._conninfo = conninfo
         self._conn = conn
         self._own = conn is None
@@ -197,7 +204,7 @@ class PgStore:
     def get(self, key, model):
         sql = ("select response_json from ops.llm_cache "
                "where content_hash = %s and purpose = %s and model = %s")  # fmt: skip
-        row = self._run(sql, (key, PURPOSE, model), fetch=True)
+        row = self._run(sql, (key, self.purpose, model), fetch=True)
         return row[0] if row else None
 
     def put(self, key, model, items):
@@ -205,12 +212,12 @@ class PgStore:
 
         self._run("insert into ops.llm_cache (content_hash, purpose, model, response_json) "
                   "values (%s, %s, %s, %s) on conflict do nothing",
-                  (key, PURPOSE, model, Jsonb(items)))  # fmt: skip
+                  (key, self.purpose, model, Jsonb(items)))  # fmt: skip
 
     def usage(self, model, tokens_in, tokens_out, cost, hit):
         self._run("insert into ops.llm_usage (purpose, model, input_tokens, output_tokens, "
                   "cost_usd, cache_hit) values (%s, %s, %s, %s, %s, %s)",
-                  (PURPOSE, model, tokens_in, tokens_out, cost, hit))  # fmt: skip
+                  (self.purpose, model, tokens_in, tokens_out, cost, hit))  # fmt: skip
 
 
 # ---- Prompt, schema, hậu kiểm -----------------------------------------------------------------
