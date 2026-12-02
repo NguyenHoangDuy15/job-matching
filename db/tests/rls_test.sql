@@ -2356,6 +2356,32 @@ insert into results select 'S6-T08 complete_cv_retention_delete: giữ keep=true
   )::text,
   'false|true|false';
 
+-- Test nhóm 20 (S6-T08, migration 0040): retention chỉ áp dụng cho CV ứng viên do HR tải.
+-- CV người tìm việc tự tải đã quá delete_after vẫn không bị chọn hay xóa.
+insert into app.cvs (id, owner_user_id, uploaded_by, storage_path, file_sha256, mime, size_bytes,
+                     parse_status, keep, delete_after, consent_version, consent_at)
+values
+  ('c1000000-0000-0000-0000-000000000093'::uuid,
+   '00000000-0000-0000-0000-00000000000a'::uuid,
+   '00000000-0000-0000-0000-00000000000a'::uuid,
+   'u/00000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000093.pdf',
+   decode(repeat('93', 32), 'hex'), 'application/pdf', 1000, 'parsed', false, current_date - 5,
+   'cv-2026-11', now());
+
+insert into results select 'S6-T08 0040 list_expired_cvs_for_cleanup: bỏ qua CV người tìm việc',
+  (exists (select 1 from app.list_expired_cvs_for_cleanup(1000) where cv_id = 'c1000000-0000-0000-0000-000000000093'::uuid))::text,
+  'false';
+
+insert into results select 'S6-T08 0040 complete_cv_retention_delete: không xóa CV người tìm việc',
+  app.complete_cv_retention_delete(
+    'c1000000-0000-0000-0000-000000000093'::uuid,
+    'u/00000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000093.pdf'
+  )::text || '|' ||
+  (exists (select 1 from app.cvs where id = 'c1000000-0000-0000-0000-000000000093'::uuid))::text,
+  'false|true';
+
+delete from app.cvs where id = 'c1000000-0000-0000-0000-000000000093'::uuid;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 
