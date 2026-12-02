@@ -140,3 +140,20 @@ def test_should_update_rule():
     assert should_update(before, {"ndcg": 0.71, "p": 0.60})  # đúng ngưỡng 0,01, P@10 giữ
     assert not should_update(before, {"ndcg": 0.709, "p": 0.70})  # tăng chưa đủ 0,01
     assert not should_update(before, {"ndcg": 0.80, "p": 0.59})  # P@10 giảm
+
+
+def test_report_svg_is_valid_and_has_four_systems():
+    """S6-D08: hình của báo cáo (docs/eval/img) là SVG hợp lệ, đủ 4 hệ, số thập phân dấu phẩy."""
+    import xml.etree.ElementTree as ET
+
+    from scripts.eval_en06 import REPORT_SYSTEMS, render_svg
+
+    t = {
+        s: {"ndcg": 0.7 + i / 50, "ndcg_ci": (0.65, 0.85)}
+        for i, (s, _) in enumerate(REPORT_SYSTEMS)
+    }
+    svg = render_svg(t)
+    root = ET.fromstring(svg)
+    texts = [e.text for e in root.iter("{http://www.w3.org/2000/svg}text")]
+    assert all(name in texts for _, name in REPORT_SYSTEMS)
+    assert "0,700" in texts and len(list(root.iter("{http://www.w3.org/2000/svg}circle"))) == 4

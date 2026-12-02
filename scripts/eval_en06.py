@@ -666,6 +666,123 @@ def render_weights(res: dict, version: str) -> str:
     return "\n".join(lines)
 
 
+# ---- report (S6-D08) ---------------------------------------------------------------------------
+REPORT_JSON = OUT / "en06_report.json"
+REPORT_SVG = ROOT / "docs" / "eval" / "img" / "en06_4_he.svg"
+V11 = {"K": 0.25, "M": 0.35, "E": 0.30, "X": 0.10}
+REPORT_SYSTEMS = (("bm25", "BM25-only (K)"), ("vector", "Vector-only (E)"),
+                  ("hybrid_v11", "Hybrid v1.1"), ("hybrid", "Hybrid v1.2"))  # fmt: skip
+
+
+def cmd_report(args) -> int:
+    """Số cho báo cáo đánh giá v1 (S6-D08): 4 hệ (BM25, vector, hybrid v1.1, hybrid theo config =
+    v1.2) trên nửa test / 30 CV / từng nhóm nghề + kiểm nhãn người → JSON + hình SVG."""
+    import dataclasses
+
+    from eval.ranking_eval import (
+        bootstrap_ci,
+        evaluate_system,
+        mean,
+        paired_test,
+        pairwise_agreement,
+        system_key,
+    )
+    from ranking.components import load_ranker_config
+
+    comp, gold, split, by_cv = load_inputs()
+    cfg = load_ranker_config()
+    keys = {"bm25": system_key("bm25"), "vector": system_key("vector"),
+            "hybrid_v11": system_key("hybrid", dataclasses.replace(cfg, weights=dict(V11))),
+            "hybrid": system_key("hybrid", cfg)}  # fmt: skip
+    all_cvs = sorted(by_cv)
+    per = {s: evaluate_system(by_cv, gold, k, all_cvs) for s, k in keys.items()}
+    res: dict = {"ranker": cfg.version, "weights": cfg.weights, "halves": {}, "family": {}}
+    for half, cvs in (("test", split["test"]), ("all", all_cvs)):
+        h = {}
+        for s in keys:
+            nd = [per[s][c]["ndcg"] for c in cvs]
+            pp = [per[s][c]["p"] for c in cvs]
+            h[s] = {"ndcg": mean(nd), "ndcg_ci": bootstrap_ci(nd), "p": mean(pp),
+                    "p_ci": bootstrap_ci(pp)}  # fmt: skip
+        for a, b in (("hybrid", "vector"), ("hybrid", "hybrid_v11"), ("hybrid", "bm25")):
+            d = [per[a][c]["ndcg"] - per[b][c]["ndcg"] for c in cvs]
+            h[f"{a}-{b}"] = {"d": mean(d), "p": paired_test(d)}
+        res["halves"][half] = h
+    fam = defaultdict(list)
+    for cv in all_cvs:
+        fam[comp["cvs"][cv]["family"]].append(cv)
+    for f, cvs in sorted(fam.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        scores = {
+            s: {
+                "ndcg": mean(per[s][c]["ndcg"] for c in cvs),
+                "p": mean(per[s][c]["p"] for c in cvs),
+            }
+            for s in keys
+        }
+        res["family"][f] = {"cvs": len(cvs), "sources": dict(Counter(c[0] for c in cvs)), **scores}
+    human = human_labels()
+    res["human"] = {s: pairwise_agreement(by_cv, human, k) for s, k in keys.items()}
+    res["missing_M"] = sum(r.get("M") is None for r in comp["rows"])
+    REPORT_JSON.write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    REPORT_SVG.parent.mkdir(parents=True, exist_ok=True)
+    REPORT_SVG.write_text(render_svg(res["halves"]["test"]), encoding="utf-8")
+    t = res["halves"]["test"]
+    for s, name in REPORT_SYSTEMS:
+        print(f"{name:16} test nDCG@10 {t[s]['ndcg']} {t[s]['ndcg_ci']} P@10 {t[s]['p']} "
+              f"{t[s]['p_ci']} · người {res['human'][s]['accuracy']}")  # fmt: skip
+    for k in ("hybrid-vector", "hybrid-hybrid_v11", "hybrid-bm25"):
+        print(k, t[k], "| 30 CV", res["halves"]["all"][k])
+    for f, v in res["family"].items():
+        print(f, v["cvs"], v["sources"], {s: (v[s]["ndcg"], v[s]["p"]) for s in keys})
+    print(f"→ {REPORT_JSON}, {REPORT_SVG}")
+    return 0
+
+
+def render_svg(t: dict) -> str:
+    """Hình 4 hệ trên nửa test: chấm = nDCG@10, vạch = KTC 95%; tĩnh, xem được trên GitHub."""
+    w = 720
+    x0, x1, lo, hi = 190, 690, 0.6, 0.9
+
+    def x(v: float) -> float:
+        return x0 + (v - lo) / (hi - lo) * (x1 - x0)
+
+    def y(i: int) -> int:
+        return 78 + i * 40
+
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} 270" width="{w}" '
+        'font-family="Arial, sans-serif" font-size="13">',
+        '<rect width="100%" height="100%" fill="#ffffff"/>',
+        '<text x="20" y="28" font-size="15" font-weight="bold" fill="#111">nDCG@10 trên nửa '
+        "test (15 CV), vạch = khoảng tin cậy 95%</text>",
+    ]
+    for i in range(7):
+        v = lo + i * 0.05
+        tick = f"{v:.2f}".replace(".", ",")
+        out.append(
+            f'<line x1="{x(v):.1f}" x2="{x(v):.1f}" y1="56" y2="226" stroke="#e5e5e5"/>'
+            f'<text x="{x(v):.1f}" y="246" text-anchor="middle" fill="#666" '
+            f'font-size="11">{tick}</text>'
+        )
+    for i, (s, name) in enumerate(REPORT_SYSTEMS):
+        r = t[s]
+        c = "#1f6feb" if s == "hybrid" else "#8c8c8c"
+        lo_ci, hi_ci = r["ndcg_ci"]
+        bold = ' font-weight="bold"' if s == "hybrid" else ""
+        val = f"{r['ndcg']:.3f}".replace(".", ",")
+        cx = x(r["ndcg"])
+        out.append(
+            f'<text x="20" y="{y(i) + 4}" fill="#111"{bold}>{name}</text>'
+            f'<line x1="{x(lo_ci):.1f}" x2="{x(hi_ci):.1f}" y1="{y(i)}" y2="{y(i)}" '
+            f'stroke="{c}" stroke-width="2.5"/>'
+            f'<circle cx="{cx:.1f}" cy="{y(i)}" r="6" fill="{c}"/>'
+            f'<text x="{cx:.1f}" y="{y(i) - 11}" text-anchor="middle" fill="#111" '
+            f'font-size="12">{val}</text>'
+        )
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -680,6 +797,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--base-weights", help="JSON trọng số làm mốc 'trước' (mặc định: config)")
     g.add_argument("--base-label", default="ranker-v1.1", help="tên mốc 'trước' trong báo cáo")
     g.set_defaults(fn=cmd_grid)
+    sub.add_parser("report").set_defaults(fn=cmd_report)
     c = sub.add_parser("coverage")
     c.add_argument(
         "--before-weights",
