@@ -25,9 +25,10 @@ class Settings(BaseSettings):
     # S6-D06: chạy worker đọc lô CV (GitHub Actions workflow) ngay khi HR tải xong lô. Token
     # fine-grained chỉ repo này, quyền Actions: Read and write. Trống = chờ lượt chạy định kỳ.
     github_dispatch_token: str = ""
-    github_repo: str = "NguyenHoangDuy15/job-matching"
+    # Không đặt tên GITHUB_REF / GITHUB_REPOSITORY: trùng biến môi trường có sẵn của GitHub Actions
+    cv_parse_repo: str = "NguyenHoangDuy15/job-matching"
     cv_parse_workflow: str = "cv-parse-worker.yml"
-    github_ref: str = "main"
+    cv_parse_ref: str = "main"
     llm_api_key: str = ""  # Gemini, Tầng 3 gắn kỹ năng (S5-D04); trống = phễu dừng ở Tầng 2
 
     @property

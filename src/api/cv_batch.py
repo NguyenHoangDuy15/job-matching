@@ -48,14 +48,14 @@ def _forbidden() -> HTTPException:
 
 def dispatch_workflow(settings: Settings, batch_id: str, transport=None) -> None:
     """Gọi GitHub API chạy workflow đọc lô CV. Lỗi → HTTPException 502 (không lộ chi tiết token)."""
-    url = (f"{GITHUB_API}/repos/{settings.github_repo}/actions/workflows/"
+    url = (f"{GITHUB_API}/repos/{settings.cv_parse_repo}/actions/workflows/"
            f"{settings.cv_parse_workflow}/dispatches")  # fmt: skip
     headers = {
         "Authorization": f"Bearer {settings.github_dispatch_token}",
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
     }
-    body = {"ref": settings.github_ref, "inputs": {"reason": f"batch {batch_id}"}}
+    body = {"ref": settings.cv_parse_ref, "inputs": {"reason": f"batch {batch_id}"}}
     try:
         with httpx.Client(timeout=10.0, transport=transport) as http:
             r = http.post(url, json=body, headers=headers)
