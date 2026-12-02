@@ -67,19 +67,19 @@ k. Ghi DB và đọc hàng đợi vẫn ở luồng chính, đúng thứ tự l�
 
 ## Chưa đo được: lô thật trên production
 
-Phép đo trên chạy worker thật ở máy dev. Chưa đo được toàn tuyến trên production vì:
+Phép đo trên chạy worker thật ở máy dev. Chưa đo được toàn tuyến trên production vì **chưa có gì chạy
+worker đọc lô CV**: CV vào hàng đợi `cv_parse` (migration 0033) nhưng không có workflow, lịch hay lời
+gọi nào chạy `scripts/run_cv_parse_worker.py`. S6-T02 chỉ có script deploy Cloud Run, mà nhóm không
+dùng GCP (không có tài khoản thanh toán; crawl và dọn CV đều chạy bằng GitHub Actions, xem
+`docs/deploy/crawl-job.md`).
 
-1. **Chưa có gì kích hoạt Cloud Run Job** khi HR tải xong lô: CV vào hàng đợi `cv_parse` nhưng không
-   có lịch chạy hay lời gọi nào chạy job. Đề xuất: API gọi Cloud Run Admin API chạy job khi HR bấm xong
-   lô (ước tính khởi động 10–20 s + nạp mô hình ~5 s + xử lý ~10 s, vẫn dưới 60 s). Cần Tùng (chủ
-   S6-T02, có quyền GCP) chốt và triển khai, kèm deploy lại job lên 2 vCPU.
-2. Cần khóa `SUPABASE_SERVICE_ROLE_KEY` và một tổ chức HR thử để chạy lô thật (ghi production, cần
-   duyệt).
+Hướng sửa: chạy worker bằng **GitHub Actions** như worker dọn CV, kích hoạt **ngay** khi HR tải xong
+lô (lịch chạy tối thiểu 5 phút một lần và hay trễ, không đạt 60 giây). Runner khởi động nhanh: lượt
+CI gần nhất chờ 2 s, checkout + cài thư viện ~5 s; cộng xử lý 50 CV (4–14 s trên máy dev) vẫn dưới
+60 s. Cần thêm secret `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` cho repo (worker dọn CV cũng đang
+thiếu hai secret này).
 
-Khi có hai điều trên: tải `data/qa/cv_batch_50.zip` qua trang HR, đo từ lúc bấm xong tới khi 50 CV có
-trạng thái cuối trên trang tiến độ.
-
-## Chạy lại
+## Chạy lại## Chạy lại
 
 ```bash
 uv run python scripts/make_cv_batch.py --zip      # sinh lô vào data/qa/ (không lên git)
