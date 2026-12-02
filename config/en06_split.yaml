@@ -1,0 +1,68 @@
+# EN-06 (S6-D04): chia 30 CV của tập nhãn EN-04 thành dev / test, CHỐT TRƯỚC khi đo.
+# Theo CV (không theo cặp), phân tầng theo nhóm nghề rồi nguồn (r thật, f mẫu, s giả lập).
+# S6-D05 grid search trọng số CHỈ trên dev; test chỉ dùng để báo kết quả.
+# Sinh bởi scripts/eval_en06.py split (seed 422); không sửa tay.
+seed: 422
+dev:
+- f01
+- f03
+- f06
+- f07
+- f09
+- r04
+- r05
+- r06
+- r08
+- r10
+- s01
+- s02
+- s04
+- s07
+- s09
+test:
+- f02
+- f04
+- f05
+- f08
+- f10
+- r01
+- r02
+- r03
+- r07
+- r09
+- s03
+- s05
+- s06
+- s08
+- s10
+family:
+  f01: backend
+  f02: data_ai
+  f03: frontend
+  f04: qa
+  f05: devops
+  f06: data_ai
+  f07: other
+  f08: mobile
+  f09: other
+  f10: other
+  r01: backend
+  r02: frontend
+  r03: fullstack
+  r04: mobile
+  r05: devops
+  r06: data_ai
+  r07: data_ai
+  r08: qa
+  r09: other
+  r10: other
+  s01: backend
+  s02: frontend
+  s03: data_ai
+  s04: backend
+  s05: other
+  s06: other
+  s07: other
+  s08: backend
+  s09: other
+  s10: other
