@@ -431,7 +431,9 @@ function JobPicker({
           )}
         </ul>
       ) : q.length > 0 ? (
-        <p className="text-xs text-muted-foreground">Gõ ít nhất 2 ký tự để tìm.</p>
+        <p role="status" className="text-xs text-muted-foreground">
+          {q.length >= 2 ? "Đang tìm…" : "Gõ ít nhất 2 ký tự để tìm."}
+        </p>
       ) : null}
 
       <QuickPicks title="Việc đã lưu" picks={savedPicks} onPick={onPick} />

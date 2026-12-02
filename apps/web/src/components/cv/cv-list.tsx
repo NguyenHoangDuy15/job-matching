@@ -99,9 +99,11 @@ export function CvList({ rows, counts }: { rows: CvListRow[]; counts: Record<str
         </Alert>
       )}
 
-      <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[640px] text-sm">
-          <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+      {/* Điện thoại (S7-H04): dưới sm mỗi dòng thành một thẻ xếp dọc, không phải vuốt ngang bảng 640 px.
+          relative: chữ sr-only (absolute) trong bảng không thoát ra ngoài làm cả trang rộng ra. */}
+      <div className="relative overflow-x-auto rounded-lg border">
+        <table className="w-full text-sm max-sm:block sm:min-w-[640px]">
+          <thead className="bg-muted/50 text-left text-xs text-muted-foreground max-sm:hidden">
             <tr>
               <th scope="col" className="px-3 py-2 font-medium">CV</th>
               <th scope="col" className="px-3 py-2 font-medium">Trạng thái</th>
@@ -114,7 +116,7 @@ export function CvList({ rows, counts }: { rows: CvListRow[]; counts: Record<str
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-sm:block">
             {rows.map((row) => {
               const status = cvStatus(row);
               const busy = busyId === row.id;
@@ -122,8 +124,12 @@ export function CvList({ rows, counts }: { rows: CvListRow[]; counts: Record<str
               const line = profileLine(row);
               const confirmHref = `/ho-so/${row.id}/xac-nhan`;
               return (
-                <tr key={row.id} className="border-t align-top" aria-busy={busy || undefined}>
-                  <td className="px-3 py-3">
+                <tr
+                  key={row.id}
+                  className="border-t align-top max-sm:grid max-sm:gap-2 max-sm:p-3 max-sm:first:border-t-0"
+                  aria-busy={busy || undefined}
+                >
+                  <td className="px-3 py-3 max-sm:block max-sm:p-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="max-w-64 truncate font-medium" title={cvLabel(row)}>
                         {cvLabel(row)}
@@ -136,7 +142,7 @@ export function CvList({ rows, counts }: { rows: CvListRow[]; counts: Record<str
                     </div>
                     {line && <div className="text-xs text-muted-foreground">{line}</div>}
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-3 py-3 max-sm:block max-sm:p-0">
                     <span
                       className={cn("inline-flex rounded-full border px-2 py-0.5 text-xs whitespace-nowrap", STATUS_STYLE[status])}
                       title={status === "failed" ? parseErrorLabel(row.parse_error) : undefined}
@@ -147,7 +153,8 @@ export function CvList({ rows, counts }: { rows: CvListRow[]; counts: Record<str
                       <p className="mt-1 max-w-56 text-xs text-muted-foreground">{parseErrorLabel(row.parse_error)}</p>
                     )}
                   </td>
-                  <td className="px-3 py-3 text-xs whitespace-nowrap">
+                  <td className="px-3 py-3 text-xs whitespace-nowrap max-sm:block max-sm:p-0 max-sm:whitespace-normal">
+                    <span className="text-muted-foreground sm:hidden">Kỹ năng: </span>
                     {c && row.parse_status === "parsed" ? (
                       <span title="Có bằng chứng · Chỉ liệt kê · Tự thêm">
                         {c.strong} có bằng chứng · {c.listed} liệt kê · {c.user_added} tự thêm
@@ -158,9 +165,12 @@ export function CvList({ rows, counts }: { rows: CvListRow[]; counts: Record<str
                       <span className="text-muted-foreground">—</span>
                     )}
                   </td>
-                  <td className="px-3 py-3 text-xs whitespace-nowrap">{formatDay(row.delete_after) ?? "—"}</td>
-                  <td className="px-3 py-3">
-                    <div className="flex flex-wrap justify-end gap-1.5">
+                  <td className="px-3 py-3 text-xs whitespace-nowrap max-sm:block max-sm:p-0">
+                    <span className="text-muted-foreground sm:hidden">Hạn lưu: </span>
+                    {formatDay(row.delete_after) ?? "—"}
+                  </td>
+                  <td className="px-3 py-3 max-sm:block max-sm:p-0">
+                    <div className="flex flex-wrap gap-1.5 sm:justify-end">
                       {busy && <LoaderCircle className="size-4 animate-spin self-center" aria-label="Đang xử lý" />}
                       {status === "confirmed" && (
                         <Link href={confirmHref} className={buttonVariants({ variant: "outline", size: "sm" })}>

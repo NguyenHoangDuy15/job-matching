@@ -71,12 +71,13 @@ export function JdReport({
       )}
 
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 id="jd-report-title" className="text-lg font-semibold">
+        <h2 id="jd-report-title" className="min-w-0 text-lg font-semibold wrap-anywhere">
           {reportTitle(r)}
         </h2>
-        {meta.length > 0 && <span className="text-sm text-muted-foreground">{meta.join(" · ")}</span>}
+        {meta.length > 0 && <span className="min-w-0 text-sm wrap-break-word text-muted-foreground">{meta.join(" · ")}</span>}
         {r.source !== "job" && <span className="rounded border px-1.5 text-xs text-muted-foreground">{r.source === "file" ? "File" : "JD dán"}</span>}
-        <span className="text-xs text-muted-foreground sm:ml-auto">
+        {/* Tên tệp CV dài không có dấu cách từng đẩy khung rộng hơn 375 px (S7-H04). */}
+        <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground sm:ml-auto">
           CV: {cvLabel} · chấm lúc {scoredAtText(r.scored_at)} · trả lời trong {numberVi(elapsedMs / 1000, 1)} giây
           {permalink && (
             <>
