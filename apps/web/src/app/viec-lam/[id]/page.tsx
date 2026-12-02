@@ -11,7 +11,7 @@ import { jdHref } from "@/lib/match-jd";
 import { getJobDetail, getJobRedirect, jdSections, type JobDetail, type JobSkill } from "@/lib/jobs/detail";
 import { LEVEL_LABEL, WORK_MODE_LABEL } from "@/lib/jobs/filters";
 import { JobProvenance } from "@/components/jobs/job-provenance";
-import { daysLeft, daysLeftLabel, formatDay, formatSalary, salaryFull } from "@/lib/jobs/format";
+import { daysLeft, daysLeftLabel, employmentLabel, formatDay, formatSalary, salaryFull } from "@/lib/jobs/format";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -137,7 +137,7 @@ function JobHeader({ job, publicId, viewer }: { job: JobDetail; publicId: string
     job.work_mode !== "unknown" ? WORK_MODE_LABEL[job.work_mode] : null,
     job.seniority !== "unknown" ? LEVEL_LABEL[job.seniority] : null,
     job.years_exp_min ? `≥ ${job.years_exp_min.toLocaleString("vi-VN")} năm kinh nghiệm` : null,
-    job.employment_type,
+    employmentLabel(job.employment_type),
   ].filter(Boolean);
 
   // S2-H05: hạn nộp kèm số ngày còn lại; ≤ 3 ngày thì gắn nhãn "Sắp hết hạn".
@@ -152,14 +152,14 @@ function JobHeader({ job, publicId, viewer }: { job: JobDetail; publicId: string
     <header className="grid gap-4 rounded-lg border p-5">
       <div className="grid gap-1">
         <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-2xl leading-tight font-semibold break-words">
-          <span>{job.title}</span>
+          <span className="min-w-0 wrap-anywhere">{job.title}</span>
           {expiring && (
             <span className="rounded border border-destructive px-2 py-0.5 text-sm font-medium text-destructive">
               Sắp hết hạn
             </span>
           )}
         </h1>
-        {meta.length > 0 && <p className="text-muted-foreground">{meta.join(" · ")}</p>}
+        {meta.length > 0 && <p className="wrap-break-word text-muted-foreground">{meta.join(" · ")}</p>}
       </div>
 
       <dl className="flex flex-wrap gap-x-8 gap-y-2 text-sm">

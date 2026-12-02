@@ -149,29 +149,34 @@ function Pagination({
   if (page === 1 && !hasNext) return null;
 
   const href = (p: number) => jobsHref({ ...filters, page: p });
-  const numbers = last ? pageWindow(page, last) : [];
+  const numberList = (radius: number) =>
+    pageWindow(page, last ?? 1, radius).map((n, i) =>
+      n === null ? (
+        <span key={`gap-${i}`} className="px-0.5 text-muted-foreground sm:px-1">
+          …
+        </span>
+      ) : (
+        <Link key={n} href={href(n)} className={btn(n === page)} aria-current={n === page ? "page" : undefined}>
+          {n}
+        </Link>
+      ),
+    );
   const btn = (active = false) =>
     cn(buttonVariants({ variant: active ? "default" : "outline", size: "sm" }), "min-w-9");
 
   return (
-    <nav aria-label="Phân trang" className="flex flex-wrap items-center gap-1.5 pt-2">
+    <nav aria-label="Phân trang" className="flex flex-wrap items-center gap-1 pt-2 sm:gap-1.5">
       {page > 1 && (
         <Link href={href(page - 1)} className={btn()} aria-label="Trang trước">
           ‹
         </Link>
       )}
       {last ? (
-        numbers.map((n, i) =>
-          n === null ? (
-            <span key={`gap-${i}`} className="px-1 text-muted-foreground">
-              …
-            </span>
-          ) : (
-            <Link key={n} href={href(n)} className={btn(n === page)} aria-current={n === page ? "page" : undefined}>
-              {n}
-            </Link>
-          ),
-        )
+        <>
+          {/* Điện thoại (375 px, S7-H03): chỉ trang hiện tại ±1 để thanh không rớt dòng; từ sm trở lên ±2. */}
+          <span className="contents sm:hidden">{numberList(1)}</span>
+          <span className="hidden sm:contents">{numberList(2)}</span>
+        </>
       ) : (
         <span className="px-2 text-sm">Trang {page}</span>
       )}
@@ -180,14 +185,15 @@ function Pagination({
           ›
         </Link>
       )}
-      <span className="ml-2 text-xs text-muted-foreground">{PAGE_SIZE} tin mỗi trang</span>
+      <span className="w-full text-xs text-muted-foreground sm:ml-2 sm:w-auto">{PAGE_SIZE} tin mỗi trang</span>
     </nav>
   );
 }
 
-/** 1 … 4 5 [6] 7 8 … 17 */
-function pageWindow(page: number, last: number): (number | null)[] {
-  const keep = new Set([1, last, page - 2, page - 1, page, page + 1, page + 2]);
+/** radius 2: 1 … 4 5 [6] 7 8 … 17 · radius 1: 1 … 5 [6] 7 … 17 */
+function pageWindow(page: number, last: number, radius: number): (number | null)[] {
+  const keep = new Set([1, last]);
+  for (let d = -radius; d <= radius; d++) keep.add(page + d);
   const out: (number | null)[] = [];
   for (let n = 1; n <= last; n++) {
     if (!keep.has(n)) continue;

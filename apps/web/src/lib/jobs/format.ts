@@ -92,3 +92,22 @@ export function sourceName(url: string | null): string | null {
     return null;
   }
 }
+
+// Loại hợp đồng lấy nguyên từ tin gốc (schema.org employmentType: FULL_TIME, INTERN…, đôi khi là chữ tự do).
+const EMPLOYMENT_LABELS: Record<string, string> = {
+  full_time: "Toàn thời gian",
+  part_time: "Bán thời gian",
+  contract: "Hợp đồng",
+  contractor: "Hợp đồng",
+  temporary: "Thời vụ",
+  intern: "Thực tập",
+  internship: "Thực tập",
+  freelance: "Tự do",
+};
+
+/** "FULL_TIME" → "Toàn thời gian"; chữ tự do không nhận ra thì giữ nguyên; rỗng → null. */
+export function employmentLabel(raw: string | null): string | null {
+  const text = raw?.trim();
+  if (!text) return null;
+  return EMPLOYMENT_LABELS[text.toLowerCase().replace(/[\s-]+/g, "_")] ?? text;
+}
