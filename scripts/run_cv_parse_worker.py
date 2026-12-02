@@ -18,8 +18,10 @@ import time
 
 import psycopg
 
+from api.worker import ParsePool
 from batch.cv_worker import (
     DEFAULT_BATCH_SIZE,
+    DEFAULT_PARSE_TIMEOUT_S,
     DEFAULT_VT_SECONDS,
     QUEUE_NAME,
     CvBatchWorker,
@@ -44,7 +46,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--batch-size",
         type=int,
         default=DEFAULT_BATCH_SIZE,
-        help="Số message lấy mỗi lần đọc (mặc định: 5)",
+        help=f"Số message lấy mỗi lần đọc (mặc định: {DEFAULT_BATCH_SIZE})",
     )
     p.add_argument(
         "--vt",
@@ -55,8 +57,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--workers",
         type=int,
-        default=1,
-        help="Số luồng xử lý, tự giới hạn không vượt số vCPU",
+        default=os.cpu_count() or 1,
+        help="Số tiến trình đọc CV song song (mặc định: số vCPU), tự giới hạn không vượt số vCPU",
+    )
+    p.add_argument(
+        "--parse-timeout",
+        type=float,
+        default=DEFAULT_PARSE_TIMEOUT_S,
+        help="Timeout CỨNG đọc 1 CV (giây): quá thì kill tiến trình đọc, CV thử lại sau",
     )
     p.add_argument(
         "--max-messages",
@@ -95,11 +103,23 @@ def main(argv: list[str] | None = None) -> int:
         workers=workers,
     )
     embedder = embedder_from_env()
+    if embedder is None:
+        log.error("Thiếu cấu hình embedder (CF_ACCOUNT_ID, CF_API_TOKEN hoặc EMBEDDER=fake).")
+        return 2
     storage = SupabaseStorageDownloader(sb_url, service_key)
+    # Đọc CV trong tiến trình riêng đã nạp sẵn mô hình, timeout CỨNG (S6-D03): PDF làm treo PDFium
+    # bị kill thay vì giữ Cloud Run Job tới hết task-timeout; N tiến trình = N CV đọc song song.
+    pool = ParsePool(workers, args.parse_timeout)
+    if not pool.warm():
+        log.error("ParsePool không nạp được mô hình đọc CV.")
+        pool.close()
+        return 2
 
     try:
         with psycopg.connect(db_url) as conn:
-            worker = CvBatchWorker(PgBatchStore(conn), storage, embedder, config=cfg)
+            worker = CvBatchWorker(
+                PgBatchStore(conn), storage, embedder, config=cfg, parse_fn=pool.run
+            )
             log.info(
                 "cv_worker_start queue=%s batch_size=%s vt=%s workers=%s once=%s",
                 cfg.queue_name,
@@ -111,12 +131,14 @@ def main(argv: list[str] | None = None) -> int:
             if args.once:
                 summary = worker.run_until_empty(max_messages=args.max_messages)
                 log.info(
-                    "cv_worker_done processed=%s parsed=%s failed=%s archived=%s retried=%s",
+                    "cv_worker_done processed=%s parsed=%s failed=%s archived=%s retried=%s "
+                    "stats=%s",
                     summary.processed,
                     summary.parsed,
                     summary.failed,
                     summary.archived,
                     summary.retried,
+                    summary.stats,
                 )
                 return 0
 
@@ -129,6 +151,7 @@ def main(argv: list[str] | None = None) -> int:
                 if summary.processed == 0:
                     time.sleep(args.poll_seconds)
     finally:
+        pool.close()
         storage.close()
     return 0
 

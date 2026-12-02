@@ -101,13 +101,11 @@ class MatchResponse(BaseModel):
 
 # ---- Vector CV ----------------------------------------------------------------------
 def cv_chunk_list(cv: dict):
-    """Đoạn CV ≤ 300 token. Đếm token bằng ước lượng DƯ (approx_tokens), không nạp tokenizer
-    bge-m3: tokenizer đó tốn khoảng 400 MB RAM, quá giới hạn 512 MB của máy chủ (S4-D05). Đếm
-    dư nên đoạn không bao giờ vượt giới hạn thật, chỉ có thể nhiều đoạn hơn một chút."""
-    from embedding.chunker import approx_tokens, cv_chunks
+    """Đoạn CV ≤ 300 token: hàm chung `embedding.chunker.cv_record_chunks` (worker lô CV của HR
+    dùng cùng hàm, S6-D03)."""
+    from embedding.chunker import cv_record_chunks
 
-    names = [s.get("name") or s["skill_id"] for s in cv.get("skills") or []]
-    return cv_chunks(cv.get("sections") or {}, cv.get("target_title"), names, count=approx_tokens)
+    return cv_record_chunks(cv.get("sections"), cv.get("target_title"), cv.get("skills"))
 
 
 def cv_vectors(sb: SupabaseClient, cv: dict, cache, timings: dict) -> np.ndarray | None:
@@ -338,20 +336,12 @@ _TAX = {}
 
 
 def build_cv_input(cv: dict, vectors, cache):
-    """CvInput từ hồ sơ CV đọc qua RPC. /match/jobs và /match/single-jd dùng CHUNG hàm này nên
-    cùng CV ra cùng truy vấn BM25, cùng vector (S5-D01: cùng tin ra cùng điểm)."""
-    from ranking.rank import CvInput
-    from retrieval.bm25 import query_from_profile
+    """CvInput từ hồ sơ CV đọc qua RPC. /match/jobs, /match/single-jd và /match/hr-rank dùng CHUNG
+    `ranking.rank.cv_input_from_profile` nên cùng CV ra cùng truy vấn BM25, cùng vector (S5-D01,
+    S6-D01: cùng cặp CV–JD ra cùng điểm)."""
+    from ranking.rank import cv_input_from_profile
 
-    skills = cv.get("skills") or []
-    return CvInput(
-        skills={s["skill_id"]: s["evidence_level"] for s in skills},
-        skill_names={s["skill_id"]: s.get("name") or s["skill_id"] for s in skills},
-        years_exp=None if cv.get("years_exp") is None else float(cv["years_exp"]),
-        query_tokens=query_from_profile({"target_title": cv.get("target_title"), "skills": skills}),
-        vectors=vectors,
-        vectors_model=getattr(cache, "model", None),
-    )
+    return cv_input_from_profile(cv, vectors, getattr(cache, "model", None))
 
 
 def warm_rank(snapshot):

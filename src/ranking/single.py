@@ -65,14 +65,20 @@ class JdError(ValueError):
         self.message_vi = message_vi
 
 
-def clean_jd_text(text: str) -> str:
-    """Bỏ thẻ HTML nếu dán từ trang web, gộp khoảng trắng thừa, giữ xuống dòng (để tách section)."""
+def normalize_jd_text(text: str) -> str:
+    """Bỏ thẻ HTML nếu dán từ trang web, gộp khoảng trắng thừa, giữ xuống dòng (để tách section).
+    Không kiểm độ dài: JD HR đã lưu dùng thẳng (S6-D01)."""
     from skillkit.sections import html_to_text
 
     if "<" in text and re.search(r"</?(?:p|div|br|li|ul|h\d)\b", text, re.IGNORECASE):
         text = html_to_text(text)
-    lines = [re.sub(r"[ \t ]+", " ", ln).strip() for ln in text.replace("\r", "").split("\n")]
-    out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    lines = [re.sub(r"[ \t\u00a0]+", " ", ln).strip() for ln in text.replace("\r", "").split("\n")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
+def clean_jd_text(text: str) -> str:
+    """`normalize_jd_text` + kiểm độ dài cho JD dán / tải file."""
+    out = normalize_jd_text(text)
     if len(out) < MIN_CHARS:
         raise JdError("jd_too_short", f"Nội dung JD quá ngắn (tối thiểu {MIN_CHARS} ký tự), "
                       "hãy dán đủ phần mô tả và yêu cầu.")  # fmt: skip
@@ -165,10 +171,8 @@ class PreparedJd:
 
 def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
     """Văn bản JD (đã trích từ file nếu có) → mọi thứ cần để chấm. Không gọi mạng."""
-    from embedding.chunker import JobText, approx_tokens, job_chunks
     from ingestion.seniority import from_title, from_years
     from ingestion.work_mode import mode_from_text
-    from retrieval.bm25 import JobDoc, job_tokens
     from skillkit.sections import split_text
 
     text = clean_jd_text(raw_text)
@@ -179,9 +183,9 @@ def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
         rows, llm = labeler.label_columns_info("paste", cols)
     else:
         rows, llm = labeler.label_columns("paste", cols), {"status": "off"}
-    skills = tuple(
+    skills = _order_skills(
         (r.skill_id, _skill_name(tax, r.skill_id), r.level)
-        for r in sorted(rows, key=lambda r: (r.level != "required", r.skill_id))
+        for r in rows
         if r.level in ("required", "preferred")
     )
     from ingestion.job_family import infer_job_family
@@ -189,8 +193,71 @@ def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
     fam, fam_method = infer_job_family(title, [s for s, _, lvl in skills if lvl == "required"])
     evidence = {r.skill_id: r.evidence for r in rows if r.level in ("required", "preferred")}
     years = years_from_jd(text)
-    seniority = from_title(title) or from_years(years)
-    work_mode = mode_from_text(text) or "onsite"
+    return _materialize(
+        text, title, cols, skills, analyzer, count,
+        years=years, seniority=from_title(title) or from_years(years),
+        work_mode=mode_from_text(text) or "onsite", section_method=secs.method,
+        evidence=evidence, family_id=None if fam_method == "other" else fam,
+        family_method=fam_method, labels=tuple(rows), llm=llm,
+    )  # fmt: skip
+
+
+def prepare_hr_job(job: dict, tax, analyzer, count=None) -> PreparedJd:
+    """JD HR đã lưu (`core.jobs` origin='hr' + `core.job_skills`, S6-D01) → PreparedJd chấm như JD
+    dán ở /match/single-jd: CÙNG văn bản ghép từ cột section (`text_from_columns`), tách section
+    lại bằng CÙNG bộ tách, CÙNG token BM25, CÙNG đoạn + vector, nên cùng CV ra cùng K, E, M, X, H
+    như ứng viên dán đúng JD đó.
+
+    Khác JD dán ở chỗ KHÔNG gắn kỹ năng lại: lấy kỹ năng, số năm, cấp bậc HR đã duyệt trong DB
+    (HR có thể sửa tay kỹ năng, extractor='human'); thiếu số năm / cấp bậc thì suy như JD dán."""
+    from ingestion.seniority import from_title, from_years
+    from ingestion.work_mode import mode_from_text
+    from skillkit.sections import split_text
+
+    title = (job.get("title") or "").strip() or "JD"
+    joined = text_from_columns(
+        title, job.get("description"), job.get("requirements"), job.get("preferred")
+    )
+    text = normalize_jd_text(joined)
+    # Tách lại section từ văn bản ghép, KHÔNG dùng thẳng cột DB: JD dán và tin crawl đều qua bộ
+    # tách này (vd. dòng kết thúc bằng ":" là tiêu đề, không vào nội dung) → cùng token, cùng đoạn
+    secs = split_text(text)
+    cols = secs.columns()
+    skills = _order_skills(
+        (str(s.get("skill_id") or s["slug"]), str(s.get("name") or s.get("skill_id") or s["slug"]),
+         str(s["level"]))
+        for s in job.get("skills") or []
+        if s.get("level") in ("required", "preferred") and (s.get("skill_id") or s.get("slug"))
+    )  # fmt: skip
+    years = job.get("years_exp_min")
+    years = float(years) if years is not None else years_from_jd(text)
+    seniority = job.get("seniority") or from_title(title) or from_years(years)
+    family = job.get("job_family_id")
+    return _materialize(
+        text, title, cols, skills, analyzer, count,
+        years=years, seniority=seniority,
+        work_mode=(job.get("work_mode") if job.get("work_mode") not in (None, "unknown") else None)
+        or mode_from_text(text) or "onsite",
+        section_method=secs.method, evidence={},
+        family_id=int(family) if family is not None else None,
+        family_method="db" if family is not None else "other",
+    )  # fmt: skip
+
+
+def _order_skills(items) -> tuple[tuple[str, str, str], ...]:
+    """Bắt buộc trước, rồi theo slug: cùng thứ tự cho JD dán và JD HR (đoạn tóm tắt, M)."""
+    return tuple(sorted(items, key=lambda x: (x[2] != "required", x[0])))
+
+
+def _materialize(
+    text: str, title: str, cols: dict, skills: tuple, analyzer, count, *, years, seniority,
+    work_mode: str, section_method: str, evidence: dict, family_id, family_method: str,
+    labels: tuple = (), llm: dict | None = None,
+) -> PreparedJd:  # fmt: skip
+    """Phần chung của JD dán và JD HR: token BM25, đoạn để vector hóa."""
+    from embedding.chunker import JobText, approx_tokens, job_chunks
+    from retrieval.bm25 import JobDoc, job_tokens
+
     doc = JobDoc(PASTE_ID, title, cols.get("requirements"), cols.get("preferred"),
                  cols.get("description"), jd_text=text)  # fmt: skip
     jt = JobText(
@@ -207,9 +274,8 @@ def prepare_jd(raw_text: str, labeler, tax, analyzer, count=None) -> PreparedJd:
         title=title, text=text, sha256=hashlib.sha256(text.encode()).hexdigest(),
         sections=cols, skills=skills, years_exp_min=years, seniority=seniority,
         work_mode=work_mode, tokens=job_tokens(doc, analyzer), chunks=chunks,
-        section_method=secs.method, evidence=evidence,
-        family_id=None if fam_method == "other" else fam, labels=tuple(rows),
-        family_method=fam_method, llm=llm,
+        section_method=section_method, evidence=evidence, family_id=family_id,
+        labels=labels, family_method=family_method, llm=llm or {},
     )  # fmt: skip
 
 
@@ -228,6 +294,14 @@ def score_in_corpus(snapshot: Snapshot, job_id: int, cv: CvInput, kw, sem, tax, 
     return score_job(job, cv, k, e, tax, cfg)
 
 
+def jd_vectors(jd: PreparedJd, embed: Callable[[list[str]], np.ndarray] | None):
+    """Vector các đoạn JD (chuẩn hóa L2), tính MỘT lần rồi chấm nhiều CV (HR, S6-D01)."""
+    if embed is None or not jd.chunks:
+        return None
+    vecs = np.asarray(embed([c.content for c in jd.chunks]), dtype=np.float32)
+    return vecs / np.maximum(np.linalg.norm(vecs, axis=1, keepdims=True), 1e-12)
+
+
 def score_external(
     snapshot: Snapshot,
     jd: PreparedJd,
@@ -237,21 +311,23 @@ def score_external(
     tax,
     cfg,
     embed: Callable[[list[str]], np.ndarray] | None,
+    jd_vecs: np.ndarray | None = None,
 ) -> tuple[ScoredJob | None, dict]:
-    """JD ngoài kho: K, E = phân vị so với kho; trả (kết quả, số thô để ghi log / test)."""
+    """JD ngoài kho: K, E = phân vị so với kho; trả (kết quả, số thô để ghi log / test).
+    `jd_vecs`: vector JD đã tính (`jd_vectors`), bỏ qua `embed` — HR chấm 1 JD với cả lô CV."""
     raw: dict = {}
     k = None
     if kw is not None:
         raw["bm25"] = snapshot.keyword.external_raw(cv.query_tokens, jd.tokens)
         k = percentile_of(raw["bm25"], kw.scores, zero_is_zero=True)
     e = None
-    if sem is not None and embed is not None and jd.chunks:
-        vecs = np.asarray(embed([c.content for c in jd.chunks]), dtype=np.float32)
-        vecs /= np.maximum(np.linalg.norm(vecs, axis=1, keepdims=True), 1e-12)
-        q = np.asarray(cv.vectors, dtype=np.float32)
-        q /= np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-12)
-        raw["e_raw"] = float(maxsim(q, vecs, np.zeros(1, dtype=np.int64))[0])
-        e = percentile_of(raw["e_raw"], sem.raw)
+    if sem is not None and cv.vectors is not None:
+        vecs = jd_vecs if jd_vecs is not None else jd_vectors(jd, embed)
+        if vecs is not None and len(vecs):
+            q = np.asarray(cv.vectors, dtype=np.float32)
+            q /= np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-12)
+            raw["e_raw"] = float(maxsim(q, vecs, np.zeros(1, dtype=np.int64))[0])
+            e = percentile_of(raw["e_raw"], sem.raw)
     return score_job(jd.as_meta(), cv, k, e, tax, cfg), raw
 
 
