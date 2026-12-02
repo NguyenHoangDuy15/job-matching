@@ -75,7 +75,8 @@ export function ComponentTip({ k, className }: { k: ComponentKey; className?: st
         <b className="font-semibold">
           {k} · {info.label}
         </b>{" "}
-        (trọng số gốc {Math.round(BASE_WEIGHTS[k] * 100)}%): {info.meaning}.
+        ({BASE_WEIGHTS[k] > 0 ? `trọng số gốc ${Math.round(BASE_WEIGHTS[k] * 100)}%` : "không cộng vào điểm, chỉ để xem kỹ năng khớp / thiếu"}):{" "}
+        {info.meaning}.
       </span>
     </span>
   );

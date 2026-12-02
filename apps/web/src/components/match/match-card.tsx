@@ -276,7 +276,9 @@ export function ScoreBox({
                     <td className="py-1 pr-2">{COMPONENT_INFO[k].meaning}</td>
                     <td className="py-1 pr-2 text-right tabular-nums">{numberVi(BASE_WEIGHTS[k], 2)}</td>
                     <td className="py-1 text-right tabular-nums whitespace-nowrap">
-                      {v == null || w == null ? (
+                      {v != null && BASE_WEIGHTS[k] === 0 ? (
+                        <span className="text-muted-foreground">không cộng điểm</span>
+                      ) : v == null || w == null ? (
                         <span className="text-muted-foreground">không áp dụng</span>
                       ) : (
                         `${numberVi(w, 2)} × ${numberVi(v, 2)}`
