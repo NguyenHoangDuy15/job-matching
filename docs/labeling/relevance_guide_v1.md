@@ -38,3 +38,15 @@ trình duyệt; **cuối mỗi buổi bấm "Tải JSONL"** và gửi file `labe
 **Hiệu chuẩn:** trước khi chấm, cả nhóm đọc 12 ví dụ ở mục 5 của bản v0 và thống nhất cách hiểu
 (15 phút). Khoảng 10% cặp được giao ngẫu nhiên cho 2 người để đo kappa (mục tiêu ≥ 0,6); sau
 khoảng 50 cặp mỗi người, Duy chạy `merge` và cả nhóm xem lại các cặp lệch nhau ≥ 2 nhãn.
+
+**Bổ sung 04/12/2026: cách xác định cấp của tin** (chốt sau buổi kiểm S5-D08, theo cách chấm của
+Claude; bảng 6 cặp ở `session_s5_d08.md`)
+
+- Tiêu đề có **Lead / Leader / Trưởng nhóm / Manager / Quản lý** → tin cấp **Lead**, kể cả khi mục
+  Yêu cầu chỉ đòi 2–3 năm. Ví dụ: CV Mid (khoảng 4 năm) vào "Pentest Engineer (Lead)" thì lệch 2
+  bậc → tối đa 1.
+- Tiêu đề ghi **hai cấp** (Lead/Senior, Middle/Senior) → lấy cấp **gần CV nhất**.
+- Tin nhận **sinh viên, người sắp hoặc mới tốt nghiệp**, hoặc mô tả việc kiểu "học cách…, được đào
+  tạo…" → tin cấp **Fresher**, kể cả khi ghi thêm "từ 1 năm". CV Mid trở lên vào tin này thì lệch
+  ≥ 2 bậc → tối đa 1.
+- Tiêu đề không ghi cấp → xác định cấp theo số năm ở mục Yêu cầu.

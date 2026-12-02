@@ -123,3 +123,26 @@ của Duy.
   Thịnh 62, Tùng 57); kappa người–người 0,752 trên 57 cặp chấm chồng.
 - Cặp lệch ≥ 2 bậc giữa người và Claude (`human_check.json`) đáng xem lại khi chốt hướng dẫn v2,
   nhất là tin có chữ "Lead" trong tiêu đề nhưng mục Yêu cầu chỉ đòi khoảng 3 năm.
+
+### Chốt các cặp lệch ≥ 2 bậc giữa người và Claude (04/12/2026)
+
+**Quyết định (Duy):** cặp lệch vì **cấp bậc** → giữ nhãn Claude. Quy tắc xác định cấp đã ghi vào
+`relevance_guide_v1.md`, mục "Bổ sung 04/12/2026". Nhãn chốt (`gold.json`) vốn đã là nhãn Claude,
+nên nDCG@10 không đổi.
+
+| Cặp | CV → tin | Người | Claude (chốt) | Quy tắc |
+|---|---|---|---|---|
+| `r09-2206` | Cybersecurity (Mid) → Pentest Engineer (Lead) | Duy 3 | **1** | Tiêu đề có Lead |
+| `f10-2206` | An toàn thông tin (Mid) → Pentest Engineer (Lead) | Thịnh 3, Tùng 2 | **1** | Tiêu đề có Lead |
+| `r01-1397` | Java Backend (Mid) → Java Developer Leader (Banking) | Thịnh 3, Tùng 3 | **1** | Tiêu đề có Leader |
+| `f03-2525` | Frontend (Senior) → Lead/Senior Frontend ReactJS | Duy 1 | **3** | Hai cấp → lấy Senior, gần CV |
+| `r09-1267` | Cybersecurity (Mid) → Pentester (nhận người sắp tốt nghiệp) | Thịnh 3, Tùng 3 | **1** | Tin cấp Fresher |
+| `r10-2825` | BA/PO (Mid) → Business Analyst Urgent ("learn to…") | Tùng 3, Thịnh 2 | **1** | Tin cấp Fresher |
+
+**Chưa chốt (lệch vì vai trò hoặc yêu cầu cốt lõi, không phải cấp bậc):** hiện vẫn giữ nhãn Claude.
+
+| Cặp | CV → tin | Người | Claude | Chỗ lệch |
+|---|---|---|---|---|
+| `f01-2533` | Backend Java → Java Software Engineer – Data Management | Duy 3 | 1 | Thiếu yêu cầu cốt lõi "data management" |
+| `f02-2870` | Data Analyst → Data Scientist | Thịnh 3, Tùng 2 | 1 | DA ↔ DS: cùng lĩnh vực, khác vai trò |
+| `s09-2506` | DBA (Senior) → DevOps Engineer (nhận fresher) | Tùng 2, Thịnh 1 | 0 | Khác vai trò và lệch cấp |
