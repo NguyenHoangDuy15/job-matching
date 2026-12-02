@@ -169,7 +169,22 @@ export function JdForm({
                 id={`${baseId}-tab-${t.id}`}
                 aria-selected={tab === t.id}
                 aria-controls={`${baseId}-panel`}
+                tabIndex={tab === t.id ? 0 : -1}
                 onClick={() => pickTab(t.id)}
+                onKeyDown={(e) => {
+                  // S7-H05: mẫu tab WAI-ARIA, mũi tên / Home / End chuyển tab, chỉ tab đang chọn nằm trong thứ tự Tab.
+                  const i = JD_TABS.findIndex((x) => x.id === tab);
+                  const next =
+                    e.key === "ArrowRight" ? (i + 1) % JD_TABS.length
+                    : e.key === "ArrowLeft" ? (i - 1 + JD_TABS.length) % JD_TABS.length
+                    : e.key === "Home" ? 0
+                    : e.key === "End" ? JD_TABS.length - 1
+                    : null;
+                  if (next == null) return;
+                  e.preventDefault();
+                  pickTab(JD_TABS[next].id);
+                  document.getElementById(`${baseId}-tab-${JD_TABS[next].id}`)?.focus();
+                }}
                 className={cn(
                   "-mb-0.5 rounded-t-md border border-b-0 px-3 py-1.5 text-sm",
                   tab === t.id ? "border-foreground bg-foreground font-medium text-background" : "bg-muted/50 hover:bg-muted",
@@ -548,6 +563,7 @@ export function FileInput({
           accept={CV_ACCEPT}
           className="sr-only"
           aria-label="Chọn file JD"
+          tabIndex={-1} // nút "Chọn file" đã mở ô này: không để thêm một điểm dừng Tab vô hình (S7-H05)
           onChange={(e) => {
             void take(e.target.files?.[0]);
             e.target.value = "";
