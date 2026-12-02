@@ -3,8 +3,11 @@
 Thứ tự bắt buộc (tránh tình trạng mất dòng DB nhưng còn file mồ côi trên Storage):
   1. Đọc message `{cv_id, org_id, owner_user_id, bucket, storage_path}` từ queue `cv_delete`.
   2. Tải bản ghi `app.cvs` hiện tại; nếu không còn (đã xóa trước đó) → xóa message, idempotent.
-  3. Kiểm tra khớp tenant + `storage_path`; nếu `keep = true` hoặc chưa quá hạn `delete_after`
-     → giữ nguyên cả Storage lẫn DB, xóa message, ghi nhận `kept`.
+     Dòng CV được khóa (FOR UPDATE) tới khi bước 5 commit để HR không bật keep chen giữa.
+  3. Kiểm tra khớp tenant + `storage_path`; CV người tìm việc (owner_user_id) nằm ngoài phạm vi
+     retention → bỏ qua. Nếu `keep = true` hoặc chưa quá hạn `delete_after` (so bằng
+     `current_date` của Postgres, cùng đồng hồ với bước 5) → giữ nguyên Storage lẫn DB, xóa
+     message, ghi nhận `kept`.
   4. Gọi Supabase Storage API xóa object vật lý trong bucket `cvs` trước.
      - Lỗi tạm thời (mạng, timeout, 429, 5xx) → giữ dòng DB và giữ message để retry.
      - Thành công (2xx) hoặc object không tồn tại (404 / not_found) → mới sang bước 5.
@@ -61,6 +64,9 @@ class RetentionCvRecord:
     storage_path: str
     keep: bool
     delete_after: date | None
+    # `delete_after < current_date` tính trong Postgres. Postgres (Supabase, UTC) là nơi quyết định
+    # xóa cuối cùng, nên worker phải dùng cùng đồng hồ; None thì worker tự so với today_fn.
+    expired: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -128,7 +134,9 @@ class CleanupStore(Protocol):
         self, queue_name: str, vt_seconds: int, batch_size: int
     ) -> list[QueueMessage]: ...
 
-    def load_cv(self, cv_id: str) -> RetentionCvRecord | None: ...
+    def load_cv(self, cv_id: str, *, lock: bool = False) -> RetentionCvRecord | None: ...
+
+    def release_lock(self) -> None: ...
 
     def delete_message(self, queue_name: str, msg_id: int) -> None: ...
 
@@ -237,19 +245,25 @@ class PgCleanupStore:
             out.append(QueueMessage(msg_id=int(msg_id), read_ct=int(read_ct), payload=payload))
         return out
 
-    def load_cv(self, cv_id: str) -> RetentionCvRecord | None:
+    def load_cv(self, cv_id: str, *, lock: bool = False) -> RetentionCvRecord | None:
+        # lock=True: giữ khóa dòng (FOR UPDATE) từ lúc kiểm keep tới khi complete_delete commit,
+        # để HR không bật keep = true chen giữa lúc Storage đã xóa file mà dòng DB chưa xóa.
+        # Khóa được nhả khi store commit (delete/archive/complete_delete) hoặc release_lock().
+        sql = """
+            select id::text, org_id::text, owner_user_id::text,
+                   storage_path, keep, delete_after,
+                   (delete_after is not null and delete_after < current_date) as expired
+              from app.cvs
+             where id = %s::uuid
+        """
+        if lock:
+            sql += " for update"
         with self._conn.cursor() as cur:
-            cur.execute(
-                """
-                select id::text, org_id::text, owner_user_id::text,
-                       storage_path, keep, delete_after
-                  from app.cvs
-                 where id = %s::uuid
-                """,
-                (cv_id,),
-            )
+            cur.execute(sql, (cv_id,))
             row = cur.fetchone()
         if row is None:
+            if lock:
+                self._conn.rollback()
             return None
         return RetentionCvRecord(
             cv_id=row[0],
@@ -258,7 +272,11 @@ class PgCleanupStore:
             storage_path=row[3],
             keep=bool(row[4]),
             delete_after=row[5],
+            expired=bool(row[6]),
         )
+
+    def release_lock(self) -> None:
+        self._conn.rollback()
 
     def delete_message(self, queue_name: str, msg_id: int) -> None:
         with self._conn.cursor() as cur:
@@ -354,7 +372,9 @@ class CvRetentionWorker:
             self._store.archive_message(self._cfg.queue_name, msg.msg_id)
             return self._finish(msg, None, "failed", "invalid_message", t0)
 
-        record = self._store.load_cv(cv_id)
+        # Khóa dòng CV tới khi xong (xem PgCleanupStore.load_cv); mọi nhánh bên dưới đều commit
+        # (delete/archive/complete_delete) hoặc gọi release_lock().
+        record = self._store.load_cv(cv_id, lock=True)
         if record is None:
             # Idempotent: CV đã bị xóa ở lần chạy trước hoặc do người dùng tự xóa
             self._store.delete_message(self._cfg.queue_name, msg.msg_id)
@@ -364,12 +384,17 @@ class CvRetentionWorker:
             self._store.archive_message(self._cfg.queue_name, msg.msg_id)
             return self._finish(msg, cv_id, "failed", "tenant_mismatch", t0)
 
-        today = self._today_fn()
+        # Retention 30 ngày chỉ áp dụng cho CV ứng viên do HR tải; CV người tìm việc tự tải
+        # không bao giờ bị worker xóa (0015, 0040).
+        if record.owner_user_id is not None or not record.org_id:
+            self._store.delete_message(self._cfg.queue_name, msg.msg_id)
+            return self._finish(msg, cv_id, "skipped", "seeker_cv_out_of_scope", t0)
+
         if record.keep:
             self._store.delete_message(self._cfg.queue_name, msg.msg_id)
             return self._finish(msg, cv_id, "kept", "keep_enabled", t0)
 
-        if record.delete_after is None or record.delete_after >= today:
+        if not self._is_expired(record):
             self._store.delete_message(self._cfg.queue_name, msg.msg_id)
             return self._finish(msg, cv_id, "kept", "not_expired", t0)
 
@@ -378,8 +403,10 @@ class CvRetentionWorker:
             del_status = self._storage.delete_object(bucket, record.storage_path)
         except (StorageDeleteTemporaryError, StorageDeleteAuthError) as exc:
             # Không xóa DB, không xóa message → retry sau visibility timeout
+            self._store.release_lock()
             return self._finish(msg, cv_id, "retried", str(exc), t0)
         except Exception:
+            self._store.release_lock()
             return self._finish(msg, cv_id, "retried", "storage_unexpected_error", t0)
 
         # Bước 2: Storage đã xóa thành công hoặc 404 → mới xóa app.cvs (cascade) + xóa message
@@ -437,6 +464,11 @@ class CvRetentionWorker:
                 total.record(self.process_message(msg))
         self._audit_summary(total)
         return total
+
+    def _is_expired(self, record: RetentionCvRecord) -> bool:
+        if record.expired is not None:
+            return record.expired
+        return record.delete_after is not None and record.delete_after < self._today_fn()
 
     def _matches_tenant_and_path(
         self,

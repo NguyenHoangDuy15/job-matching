@@ -33,6 +33,8 @@ class FakeCleanupStore:
         self.audits: list[tuple[str, dict[str, int]]] = []
         self.call_order: list[str] = []
         self._next_msg_id = 1
+        self.locks = 0
+        self.releases = 0
 
     def push(self, payload: dict[str, Any], *, read_ct: int = 1) -> int:
         msg_id = self._next_msg_id
@@ -67,8 +69,13 @@ class FakeCleanupStore:
         self.queue = self.queue[batch_size:]
         return batch
 
-    def load_cv(self, cv_id: str) -> RetentionCvRecord | None:
+    def load_cv(self, cv_id: str, *, lock: bool = False) -> RetentionCvRecord | None:
+        if lock:
+            self.locks += 1
         return self.cvs.get(cv_id)
+
+    def release_lock(self) -> None:
+        self.releases += 1
 
     def delete_message(self, queue_name: str, msg_id: int) -> None:
         self.deleted_msgs.append(msg_id)
@@ -87,13 +94,14 @@ class FakeCleanupStore:
         self.call_order.append(f"db_delete:{cv_id}")
         rec = self.cvs.get(cv_id)
         self.deleted_msgs.append(msg_id)
-        if (
-            rec is None
-            or rec.storage_path != storage_path
-            or rec.keep
-            or rec.delete_after is None
-            or rec.delete_after >= TODAY
-        ):
+        if rec is None or rec.storage_path != storage_path or rec.keep:
+            return False
+        expired = (
+            rec.expired
+            if rec.expired is not None
+            else rec.delete_after is not None and rec.delete_after < TODAY
+        )
+        if not expired:
             return False
         del self.cvs[cv_id]
         return True
@@ -135,6 +143,7 @@ def _rec(
     keep: bool = False,
     delete_after: date | None = date(2026, 12, 1),
     path: str | None = None,
+    expired: bool | None = None,
 ) -> RetentionCvRecord:
     return RetentionCvRecord(
         cv_id=cv_id,
@@ -143,6 +152,7 @@ def _rec(
         storage_path=path or f"o/{org_id}/3/{cv_id}.pdf",
         keep=keep,
         delete_after=delete_after,
+        expired=expired,
     )
 
 
@@ -222,6 +232,9 @@ def test_storage_temporary_error_preserves_db_and_retries() -> None:
     assert "cv-retry" in store.cvs
     assert msg_id not in store.deleted_msgs
     assert msg_id not in store.archived_msgs
+    # Khóa dòng CV phải được nhả để HR vẫn bật/tắt keep được trong lúc chờ retry
+    assert store.locks == 1
+    assert store.releases == 1
 
 
 def test_storage_404_still_cleans_db_and_double_run_is_idempotent() -> None:
@@ -324,3 +337,92 @@ def test_supabase_storage_deleter_handles_200_404_and_503(
 
     assert seen_urls[0] == f"https://proj.supabase.co/storage/v1/object/cvs/o/{ORG_A}/3/a.pdf"
     assert "secret-service-key" not in caplog.text
+
+
+SEEKER = "00000000-0000-0000-0000-00000000000a"
+
+
+def test_seeker_cv_is_out_of_scope_even_if_enqueued() -> None:
+    """Retention chỉ áp dụng cho CV ứng viên do HR tải (0015, 0040), không cho CV người tìm việc."""
+    seeker_cv = RetentionCvRecord(
+        cv_id="cv-seeker",
+        org_id=None,
+        owner_user_id=SEEKER,
+        storage_path=f"u/{SEEKER}/cv-seeker.pdf",
+        keep=False,
+        delete_after=date(2026, 11, 1),
+        expired=True,
+    )
+    store = FakeCleanupStore({"cv-seeker": seeker_cv})
+    msg_id = store.push(
+        {
+            "cv_id": "cv-seeker",
+            "org_id": None,
+            "owner_user_id": SEEKER,
+            "bucket": "cvs",
+            "storage_path": seeker_cv.storage_path,
+        }
+    )
+    storage = FakeStorageDeleter(call_order=store.call_order, existing={seeker_cv.storage_path})
+    worker = CvRetentionWorker(store, storage, today_fn=lambda: TODAY)
+
+    summary = worker.run_once()
+
+    assert summary.skipped == 1
+    assert summary.deleted == 0
+    assert summary.failed == 0
+    assert "cv-seeker" in store.cvs
+    assert storage.deleted_paths == []
+    assert msg_id in store.deleted_msgs
+    assert summary.outcomes[0].reason == "seeker_cv_out_of_scope"
+
+
+def test_db_clock_decides_expiry_not_worker_timezone() -> None:
+    """03:17 giờ VN là 20:17 UTC ngày hôm trước: Postgres (UTC) mới là nơi quyết định hết hạn.
+
+    Nếu worker so bằng ngày VN thì sẽ xóa file Storage nhưng complete_delete (current_date UTC)
+    từ chối xóa dòng DB, để lại CV mất file. Worker phải theo cờ expired của DB.
+    """
+    # delete_after = hôm nay theo UTC: ngày VN đã sang hôm sau nhưng DB chưa coi là hết hạn
+    not_yet = _rec("cv-utc-today", delete_after=TODAY, expired=False)
+    store = FakeCleanupStore({"cv-utc-today": not_yet})
+    store.push(
+        {
+            "cv_id": "cv-utc-today",
+            "org_id": ORG_A,
+            "bucket": "cvs",
+            "storage_path": not_yet.storage_path,
+        }
+    )
+    storage = FakeStorageDeleter(call_order=store.call_order, existing={not_yet.storage_path})
+    tomorrow_vn = date(2026, 12, 11)
+    worker = CvRetentionWorker(store, storage, today_fn=lambda: tomorrow_vn)
+
+    summary = worker.run_once()
+
+    assert summary.kept == 1
+    assert summary.outcomes[0].reason == "not_expired"
+    assert storage.deleted_paths == []
+    assert "cv-utc-today" in store.cvs
+
+
+def test_db_expired_flag_deletes_even_if_worker_date_lags() -> None:
+    expired = _rec("cv-expired-db", delete_after=TODAY, expired=True)
+    store = FakeCleanupStore({"cv-expired-db": expired})
+    store.push(
+        {
+            "cv_id": "cv-expired-db",
+            "org_id": ORG_A,
+            "bucket": "cvs",
+            "storage_path": expired.storage_path,
+        }
+    )
+    storage = FakeStorageDeleter(call_order=store.call_order, existing={expired.storage_path})
+    worker = CvRetentionWorker(store, storage, today_fn=lambda: date(2026, 12, 9))
+
+    summary = worker.run_once()
+
+    assert summary.deleted == 1
+    assert storage.deleted_paths == [expired.storage_path]
+    assert "cv-expired-db" not in store.cvs
+    assert store.locks == 1
