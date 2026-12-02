@@ -18,7 +18,6 @@ dung CV.
 import argparse
 import csv
 import json
-import math
 import sys
 from collections import Counter
 from datetime import date
@@ -156,7 +155,9 @@ def cmd_run(args) -> int:
 
 
 def _dcg(gains: list[int]) -> float:
-    return sum(g / math.log2(i + 2) for i, g in enumerate(gains))
+    from ranking.metrics import dcg  # dùng chung với EN-04 (build_label_pool eval)
+
+    return dcg(gains)
 
 
 def score(rows: list[dict]) -> dict:

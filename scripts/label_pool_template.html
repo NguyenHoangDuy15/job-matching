@@ -28,14 +28,15 @@ details{padding:0 16px}details pre{font-size:13px}
 const D=JSON.parse(document.getElementById('data').textContent),KEY='en04-labels-'+D.annotator;
 let L={};try{L=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
 let i=D.items.findIndex(x=>!L[x.id]);if(i<0)i=0;
-const $=id=>document.getElementById(id);
+const $=id=>document.getElementById(id);let shownAt=Date.now();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(L))}catch(e){}}
 function show(){const it=D.items[i],c=D.cvs[it.cv],j=D.jobs[it.job],done=Object.keys(L).length;
-$('pos').textContent=`Cặp ${i+1}/${D.items.length} · đã chấm ${done}`;$('prog').style.width=(100*done/D.items.length)+'%';
+const same=D.items.filter(x=>x.cv===it.cv),sameDone=same.filter(x=>L[x.id]).length;shownAt=Date.now();
+$('pos').textContent=`Cặp ${i+1}/${D.items.length} · đã chấm ${done} · CV ${it.cv}: ${sameDone}/${same.length}`;$('prog').style.width=(100*done/D.items.length)+'%';
 $('cvt').textContent=`CV ${it.cv}`+(c.title?` · ${c.title}`:'');$('cvm').textContent=c.years_exp!=null?`Máy đọc: ${c.years_exp} năm kinh nghiệm`:'';$('cv').textContent=c.text;
 $('jt').textContent=j.title;$('jm').textContent=[j.company,j.seniority&&j.seniority!=='unknown'?'Cấp: '+j.seniority:null,j.years_exp_min!=null?`Từ ${j.years_exp_min} năm`:null,j.provinces.join(', ')].filter(Boolean).join(' · ');$('jd').textContent=j.text;
 const cur=L[it.id];document.querySelectorAll('button.l').forEach(b=>b.classList.toggle('on',!!cur&&String(cur.label)===b.dataset.l));$('note').value=cur?cur.note||'':'';}
-function label(l){const it=D.items[i];L[it.id]={pair_id:it.id,label:Number(l),annotator:D.annotator,ts:new Date().toISOString(),note:$('note').value.trim()};save();if(i<D.items.length-1)i++;show();}
+function label(l){const it=D.items[i];L[it.id]={pair_id:it.id,label:Number(l),annotator:D.annotator,ts:new Date().toISOString(),ms:Date.now()-shownAt,note:$('note').value.trim()};save();if(i<D.items.length-1)i++;show();}
 document.querySelectorAll('button.l').forEach(b=>b.onclick=()=>label(b.dataset.l));
 $('prev').onclick=()=>{if(i>0)i--;show()};$('next').onclick=()=>{if(i<D.items.length-1)i++;show()};
 $('skip').onclick=()=>{const k=D.items.findIndex(x=>!L[x.id]);if(k>=0){i=k;show()}};

@@ -2,10 +2,12 @@
 
 import json
 
+from ranking.metrics import dcg, ndcg_at_k
 from retrieval.bm25 import JobDoc
 from scripts.build_label_pool import (
     assign,
     cohen_kappa,
+    evaluate,
     jd_text,
     make_pairs,
     merge_labels,
@@ -76,3 +78,72 @@ def test_merge_latest_label_wins_and_gold_takes_lower():
 def test_jd_text_sections_then_fallback():
     assert jd_text(JobDoc(1, "T", "Java", None, "Làm API")).startswith("## Yêu cầu\nJava")
     assert jd_text(JobDoc(2, "T", jd_text="Toàn văn")) == "Toàn văn"
+
+
+# ---- S5-D08 ---------------------------------------------------------------------------
+def test_assign_overlap_first_then_whole_cv_blocks():
+    """Cặp chấm chồng lên đầu (có kappa sớm); phần còn lại liền khối theo CV (dừng ở 50% vẫn có
+    CV chấm đủ để tính nDCG@10)."""
+    per_cv = {f"c{i}": {j: {"vector": 1} for j in range(10)} for i in range(6)}
+    pairs = make_pairs(per_cv)
+    cv_of = {p["pair_id"]: p["cv"] for p in pairs}
+    plan = assign(pairs, ["duy", "tung", "thinh"], overlap=0.1)
+    owner_cvs = {}
+    for who, ids in plan.items():
+        cvs = [cv_of[pid] for pid in ids]
+        own = [c for c in cvs if cvs.count(c) == 10]  # CV của chính người đó: đủ 10 cặp
+        n_extra = len(ids) - len(own)
+        assert all(cvs.count(c) < 10 for c in cvs[:n_extra])  # chấm chồng đứng trước
+        blocks = [c for k, c in enumerate(cvs[n_extra:]) if k == 0 or c != cvs[n_extra + k - 1]]
+        assert len(blocks) == len(set(blocks))  # mỗi CV một khối liền
+        owner_cvs[who] = set(own)
+    assert set().union(*owner_cvs.values()) == set(per_cv)
+
+
+def test_merge_validates_input_and_reports_disagreements():
+    rows = [
+        {"pair_id": "a", "annotator": "duy", "label": 3, "ts": "1", "ms": 9000},
+        {
+            "pair_id": "a",
+            "annotator": "tung",
+            "label": 0,
+            "ts": "2",
+            "ms": 1200,
+        },  # lệch 3 bậc, nhanh
+        {"pair_id": "b", "annotator": "duy", "label": 2, "ts": "3"},
+        {"pair_id": "b", "annotator": "tung", "label": 2, "ts": "4"},
+        {"pair_id": "c", "annotator": "duy", "label": 5, "ts": "5"},  # nhãn lạ
+        {"pair_id": "c", "label": 1, "ts": "6"},  # thiếu người
+        {"pair_id": "x", "annotator": "duy", "label": 1, "ts": "7"},  # ngoài pool
+    ]
+    cv_of = {"a": "r01", "b": "r01", "c": "r02"}
+    res = merge_labels(rows, set(cv_of), cv_of)
+    assert res["issues"] == {"nhan_ngoai_0_3": 1, "thieu_nguoi_gan": 1, "cap_khong_thuoc_pool": 1}
+    assert res["fast_labels"] == 1
+    assert res["disagree_2plus"] == [{"pair_id": "a", "duy": 3, "tung": 0}]
+    assert res["kappa_by_pair"]["duy–tung"]["n"] == 2
+    assert res["cvs_complete"] == ["r01"]  # r02 còn cặp c chưa có nhãn hợp lệ
+    assert res["gold"] == {"a": 0, "b": 2}  # bất đồng lấy nhãn thấp (quy tắc 1)
+
+
+def test_ndcg_metric():
+    assert dcg([3, 2, 0]) == 3 + 2 / 1.584962500721156
+    assert ndcg_at_k([3, 2, 1], [1, 2, 3]) == 1.0
+    assert ndcg_at_k([0, 0], [0, 0, 0]) is None  # pool không có tin liên quan
+    assert 0 < ndcg_at_k([1, 3], [3, 1]) < 1
+
+
+def test_evaluate_ndcg_per_source():
+    pool = [  # 1 CV, 3 tin; BM25 xếp đúng thứ tự lý tưởng, vector xếp ngược
+        {"pair_id": "r01-1", "cv": "r01", "job_id": 1, "sources": {"bm25": 1, "vector": 3}},
+        {"pair_id": "r01-2", "cv": "r01", "job_id": 2, "sources": {"bm25": 2, "vector": 2}},
+        {"pair_id": "r01-3", "cv": "r01", "job_id": 3, "sources": {"bm25": 3, "vector": 1,
+                                                                    "hybrid": 1}},
+        {"pair_id": "r02-1", "cv": "r02", "job_id": 1, "sources": {"bm25": 1}},  # CV chưa đủ
+    ]  # fmt: skip
+    gold = {"r01-1": 3, "r01-2": 2, "r01-3": 0}
+    res = evaluate(pool, gold, ["r01"])
+    s = res["summary"]
+    assert s["bm25"]["ndcg_at_10"] == 1.0 and s["vector"]["ndcg_at_10"] < 1.0
+    assert s["hybrid"]["ndcg_at_10"] == 0.0 and s["hybrid"]["good_share"] == 0.0
+    assert s["bm25"]["good_share"] == round(2 / 3, 3) and set(res["per_cv"]) == {"r01"}
