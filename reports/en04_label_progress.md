@@ -1,5 +1,7 @@
 # EN-04: tiến độ gán nhãn CV–JD
 
+> **682/682 dòng nhãn do Claude chấm thay người** (`source: "claude-proxy"`). Kappa ở dưới là độ nhất quán giữa hai lượt của cùng một mô hình, không phải kappa người–người; nDCG@10 chưa được người kiểm. Kiểm bằng người: lệnh `check-pages` / `agree`, kết quả ở `reports/en04_human_check.md`.
+
 Pool 2026-11-30 · 30 CV · 620 cặp (Top 10 BM25 ∪ vector ∪ hybrid, kho 1624 tin)
 
 | Chỉ số | Giá trị |
@@ -32,22 +34,28 @@ Thứ tự lý tưởng dựng từ mọi tin đã chấm của CV (pool gộp 3
 | r01–r10 (CV thật) | 0.746 | 0.834 | 0.716 |
 | s01–s10 (CV giả lập) | 0.721 | 0.815 | 0.699 |
 
-Nguồn có nDCG@10 cao nhất theo từng CV: vector 20, BM25 9, hybrid 1. Hybrid (ranker-v1.1) thấp
-hơn vector ở cả ba nhóm: cần xem lại trọng số trộn và luật lọc trước khi kết luận (S6).
+Nguồn có nDCG@10 cao nhất theo từng CV: vector 20, BM25 9, hybrid 1. **Chưa dùng được để kết
+luận.** Đây là tín hiệu cần xem lại, nhưng có thể chính là thiên lệch của nhãn AI: Claude chấm theo
+nghĩa của văn bản nên có thể nghiêng về các tin mà vector (cũng so theo nghĩa) đưa lên. Chỉ nên
+xem lại trọng số hybrid (S6) sau khi người kiểm xác nhận nhãn.
 
-## Nguồn nhãn (đọc trước khi dùng số liệu)
+## Tình trạng thực tế (04/12/2026)
 
-Buổi 04/12/2026: **toàn bộ 682 dòng nhãn (620 cặp + 62 cặp chấm chồng) do Claude (trợ lý AI)
-chấm thay cả ba người** theo hướng dẫn v1, theo yêu cầu của Duy. Tùng và Thịnh chưa chấm cặp
-nào. Mỗi dòng trong `labels_<tên>.jsonl` có `source: "claude-proxy"`; tên người chỉ là tên lượt
-được giao trong `assignment.json`.
-
-- **Kappa ở trên không phải độ đồng thuận giữa người với người.** Nó là độ nhất quán giữa lượt 1
-  (chấm theo CV) và lượt 2 (chấm lại 62 cặp chấm chồng: xáo thứ tự, đọc đoạn JD dài hơn, không
-  hiện nhãn lượt 1) của cùng một mô hình, nên gần như chắc chắn cao hơn kappa thật.
-- Không có thời gian chấm từng cặp (`ms`), nên dòng "Chấm dưới 5 giây" luôn bằng 0.
-- Nhãn chấm từ đoạn đầu CV (khoảng 900–1.400 ký tự) và đoạn đầu mục Yêu cầu của JD (khoảng
+- **Chưa có người chấm cặp nào.** 682 dòng nhãn (620 cặp + 62 cặp chấm chồng) đều do Claude chấm
+  thay ba lượt duy/tung/thinh, cùng một thời điểm, không có thời gian chấm từng cặp. Buổi gán nhãn
+  chung, phần hiệu chuẩn và phần chấm của Tùng, Thịnh **chưa diễn ra**.
+- Kappa ở trên là độ khớp giữa lượt 1 (chấm theo CV) và lượt 2 (chấm lại 62 cặp, xáo thứ tự, đọc
+  đoạn JD dài hơn, không thấy nhãn lượt 1) của cùng một mô hình, **không phải** kappa người–người.
+- Claude chấm từ đoạn đầu CV (khoảng 900–1.400 ký tự) và đoạn đầu mục Yêu cầu của JD (khoảng
   250–500 ký tự), không đọc toàn văn như trên trang gán nhãn.
-- Để có kappa người–người cho EN-04: Tùng và Thịnh chấm độc lập 62 cặp chấm chồng (khoảng 30
-  phút mỗi người), rồi chạy lại `merge` với nhãn của họ thay cho lượt 2. Nên chấm thêm khoảng
-  10% cặp ngẫu nhiên để đo độ lệch giữa người và Claude trước khi dùng nDCG@10 làm số chính thức.
+
+### Việc còn lại để đóng S5-D08 (khoảng 45 phút)
+
+1. Tùng và Thịnh chấm độc lập 62 cặp chấm chồng (`label_tung_chong.html`,
+   `label_thinh_chong.html`, trang trống nhãn, không thấy nhãn Claude), khoảng 30 phút mỗi người.
+2. Duy kiểm 60 cặp ngẫu nhiên ngoài 62 cặp trên (`label_duy_kiem.html`).
+3. Chép các file `labels_*_chong.jsonl`, `labels_duy_kiem.jsonl` vào
+   `data/eval/label_pool/labels_human/`, chạy `agree` → `reports/en04_human_check.md`: kappa
+   người–người (Tùng–Thịnh) và người–Claude. Người–Claude ≥ 0,6 thì có cơ sở dùng 620 nhãn để tính
+   nDCG@10; dưới 0,6 thì nDCG@10 ở trên chỉ ghi là số sơ bộ.
+4. Sau đó mới merge PR #732 và đóng #536.

@@ -69,4 +69,6 @@ nhất và nhãn thấp hơn; nội dung JD lấy theo section rồi mới đế
 
 - Kết nối: lần chạy này dùng `DATABASE_URL` trong phiên chỉ đọc vì mật khẩu `matcher_ro` trên máy đã
   cũ; kết quả giống `matcher_ro` vì kho chỉ có tin crawl (1.711 tin mở, 0 tin HR / dán tay).
-- Gán nhãn: Duy, Tùng, Thịnh, mỗi người khoảng 225 cặp (khoảng 2 giờ). ≥ 50% trước review Sprint 5.
+- Gán nhãn (S5-D08, 04/12/2026): 620/620 cặp có nhãn nhưng **do Claude chấm thay**, chưa có người
+  chấm. Còn chờ Tùng, Thịnh chấm 62 cặp chấm chồng và Duy kiểm 60 cặp để có kappa người–người và
+  kappa người–Claude: xem `docs/labeling/session_s5_d08.md`, mục "Việc còn lại".

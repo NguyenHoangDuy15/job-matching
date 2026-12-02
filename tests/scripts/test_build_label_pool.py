@@ -5,13 +5,16 @@ import json
 from ranking.metrics import dcg, ndcg_at_k
 from retrieval.bm25 import JobDoc
 from scripts.build_label_pool import (
+    agreement,
     assign,
+    audit_sample,
     cohen_kappa,
     evaluate,
     jd_text,
     make_pairs,
     merge_labels,
     merge_sources,
+    overlap_ids,
     render_html,
 )
 
@@ -147,3 +150,33 @@ def test_evaluate_ndcg_per_source():
     assert s["bm25"]["ndcg_at_10"] == 1.0 and s["vector"]["ndcg_at_10"] < 1.0
     assert s["hybrid"]["ndcg_at_10"] == 0.0 and s["hybrid"]["good_share"] == 0.0
     assert s["bm25"]["good_share"] == round(2 / 3, 3) and set(res["per_cv"]) == {"r01"}
+
+
+def test_overlap_and_audit_sample_are_disjoint_and_grouped_by_cv():
+    per_cv = {f"c{i}": {j: {"vector": 1} for j in range(10)} for i in range(6)}
+    pairs = make_pairs(per_cv)
+    plan = assign(pairs, ["duy", "tung", "thinh"], overlap=0.1)
+    ov = overlap_ids(pairs, plan)
+    assert len(ov) == 6 and len(set(ov)) == 6
+    audit = audit_sample(pairs, set(ov), n=12)
+    assert len(audit) == 12 and not set(audit) & set(ov)
+    assert audit == audit_sample(pairs, set(ov), n=12)  # ổn định theo seed
+    cvs = [pid.split("-")[0] for pid in audit]
+    assert all(cvs.index(c) == i or cvs[i - 1] == c for i, c in enumerate(cvs))  # gom theo CV
+
+
+def test_agreement_human_pairs_and_vs_claude():
+    rows = [
+        {"pair_id": "a", "annotator": "tung_chong", "label": 3, "ts": "1"},
+        {"pair_id": "a", "annotator": "tung_chong", "label": 2, "ts": "2"},  # sửa: lấy bản mới
+        {"pair_id": "b", "annotator": "tung_chong", "label": 0, "ts": "1"},
+        {"pair_id": "a", "annotator": "thinh_chong", "label": 2, "ts": "1"},
+        {"pair_id": "b", "annotator": "thinh_chong", "label": 2, "ts": "1"},
+        {"pair_id": "c", "annotator": "duy_kiem", "label": 9, "ts": "1"},  # nhãn lạ: bỏ
+    ]
+    res = agreement(rows, {"a": 3, "b": 1})
+    hh = res["human_human"]["thinh_chong–tung_chong"]
+    assert (hh["n"], hh["exact"], hh["disagree_2plus"]) == (2, 0.5, ["b"])
+    hc = res["human_claude"]["tung_chong"]
+    assert (hc["n"], hc["mean_diff"]) == (2, -1.0)  # Claude chấm cao hơn 1 bậc
+    assert "duy_kiem" not in res["labels"]
