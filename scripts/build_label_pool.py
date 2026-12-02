@@ -6,7 +6,9 @@
     uv run python scripts/build_label_pool.py assign --annotators duy tung thinh
     # 3. Mở data/eval/label_pool/label_<tên>.html, bấm 0/1/2/3, cuối buổi bấm "Tải JSONL", bỏ file
     #    labels_<tên>.jsonl vào data/eval/label_pool/labels/
-    uv run python scripts/build_label_pool.py merge    # tiến độ (% cặp), kappa, reports/
+    uv run python scripts/build_label_pool.py merge    # tiến độ (% cặp), kappa, kiểm dữ liệu
+    # 4. Trên các CV đã chấm đủ: nDCG@10 của BM25 / vector / hybrid (S5-D08)
+    uv run python scripts/build_label_pool.py eval
 
 Nguồn 30 CV (thư mục data/ không lên git):
   r01–r10  CV thật đã xin phép (data/cv_real/, cùng bộ S3-D06)
@@ -46,6 +48,8 @@ TOP = 10
 SEED = 404  # EN-04
 MIN_JD_CHARS = 80  # hướng dẫn v1: tin chỉ có tiêu đề bỏ khỏi pool
 LABEL_KEYS = ("0", "1", "2", "3")
+METHODS = ("bm25", "vector", "hybrid")
+FAST_MS = 5000  # chấm một cặp dưới 5 giây: khả năng chưa đọc kỹ (S5-D08)
 
 
 # ---- Thuần (có test) ------------------------------------------------------------------
@@ -92,8 +96,20 @@ def assign(pairs: list[dict], annotators: list[str], overlap: float = 0.1, seed:
         for pid in extra:
             nxt = annotators[(annotators.index(owner[pid]) + 1) % len(annotators)]
             out[nxt].append(pid)
+    # Thứ tự chấm (S5-D08): cặp chấm chồng TRƯỚC (có kappa sớm dù dừng giữa chừng), rồi gom
+    # theo CV (dừng ở 50% vẫn có CV chấm đủ để tính nDCG@10). Thứ tự CV và thứ tự cặp trong CV
+    # vẫn theo xáo trộn của make_pairs: người gán không suy ra được hạng hay nguồn (quy tắc 13).
     order = {p["pair_id"]: i for i, p in enumerate(pairs)}
-    return {a: sorted(v, key=order.get) for a, v in out.items()}
+    cv_of = {p["pair_id"]: p["cv"] for p in pairs}
+    first_seen: dict[str, int] = {}
+    for p in pairs:
+        first_seen.setdefault(p["cv"], order[p["pair_id"]])
+    plan = {}
+    for a, ids in out.items():
+        own = {pid for pid in ids if owner[pid] == a}
+        plan[a] = sorted(ids, key=lambda pid, own=own: (
+            pid in own, first_seen[cv_of[pid]] if pid in own else 0, order[pid]))  # fmt: skip
+    return plan
 
 
 def cohen_kappa(a: list[int], b: list[int], weights: str | None = None) -> float | None:
@@ -114,21 +130,37 @@ def cohen_kappa(a: list[int], b: list[int], weights: str | None = None) -> float
     return 1.0 if de == 0 else round(1 - do / de, 3)
 
 
-def merge_labels(rows: list[dict], pair_ids: set[str]) -> dict:
-    """Nhãn mới nhất của mỗi (người, cặp) → tiến độ, phân bố, kappa trên cặp chấm chồng."""
+def merge_labels(rows: list[dict], pair_ids: set[str], cv_of: dict[str, str] | None = None) -> dict:
+    """Nhãn mới nhất của mỗi (người, cặp) → tiến độ, phân bố, kappa trên cặp chấm chồng, kiểm
+    dữ liệu vào (cặp lạ, nhãn lạ, chấm quá nhanh) và cặp lệch ≥ 2 bậc cần bàn lại."""
     latest: dict[tuple[str, str], dict] = {}
+    issues: Counter = Counter()
     for r in sorted(rows, key=lambda r: r.get("ts", "")):
-        if r.get("pair_id") in pair_ids and str(r.get("label")) in LABEL_KEYS:
+        if r.get("pair_id") not in pair_ids:
+            issues["cap_khong_thuoc_pool"] += 1
+        elif str(r.get("label")) not in LABEL_KEYS:
+            issues["nhan_ngoai_0_3"] += 1
+        elif not r.get("annotator"):
+            issues["thieu_nguoi_gan"] += 1
+        else:
             latest[(r["annotator"], r["pair_id"])] = r
+    fast = sum(1 for r in latest.values() if isinstance(r.get("ms"), int | float)
+               and r["ms"] < FAST_MS)  # fmt: skip
     by_pair: dict[str, dict[str, int]] = defaultdict(dict)
     for (who, pid), r in latest.items():
         by_pair[pid][who] = int(r["label"])
     a, b = [], []
-    for votes in by_pair.values():
+    by_duo: dict[str, tuple[list, list]] = defaultdict(lambda: ([], []))
+    disagree = []
+    for pid, votes in sorted(by_pair.items()):
         if len(votes) >= 2:
-            x, y = list(votes.values())[:2]
+            (n1, x), (n2, y) = sorted(votes.items())[:2]
             a.append(x)
             b.append(y)
+            by_duo[f"{n1}–{n2}"][0].append(x)
+            by_duo[f"{n1}–{n2}"][1].append(y)
+            if abs(x - y) >= 2:
+                disagree.append({"pair_id": pid, **votes})
     per_person = Counter(who for who, _ in latest)
     dist = Counter(min(v.values()) for v in by_pair.values())  # bất đồng: lấy nhãn thấp (quy tắc 1)
     return {
@@ -140,8 +172,57 @@ def merge_labels(rows: list[dict], pair_ids: set[str]) -> dict:
         "overlap_pairs": len(a),
         "kappa": cohen_kappa(a, b),
         "kappa_quadratic": cohen_kappa(a, b, "quadratic"),
+        "kappa_by_pair": {
+            k: {"n": len(x), "kappa_quadratic": cohen_kappa(x, y, "quadratic")}
+            for k, (x, y) in sorted(by_duo.items())
+        },  # fmt: skip
+        "disagree_2plus": disagree,
+        "fast_labels": fast,
+        "issues": dict(issues),
+        "cvs_complete": _complete_cvs(set(by_pair), pair_ids, cv_of) if cv_of else [],
         "gold": {pid: min(v.values()) for pid, v in by_pair.items()},
     }
+
+
+def _complete_cvs(labeled: set[str], pair_ids: set[str], cv_of: dict[str, str]) -> list[str]:
+    """CV mà mọi cặp trong pool đều đã có nhãn (đủ để tính nDCG@10)."""
+    need: dict[str, set[str]] = defaultdict(set)
+    for pid in pair_ids:
+        need[cv_of[pid]].add(pid)
+    return sorted(cv for cv, ids in need.items() if ids <= labeled)
+
+
+def evaluate(pool_pairs: list[dict], gold: dict[str, int], cvs: list[str], k: int = TOP) -> dict:
+    """nDCG@k và tỷ lệ tin phù hợp (nhãn ≥ 2) trong Top k của BM25 / vector / hybrid, trên các CV
+    đã chấm đủ. Thứ tự lý tưởng dựng từ mọi tin đã chấm của CV đó (pool gộp 3 nguồn)."""
+    from ranking.metrics import ndcg_at_k
+
+    by_cv: dict[str, list[dict]] = defaultdict(list)
+    for p in pool_pairs:
+        if p["cv"] in cvs:
+            by_cv[p["cv"]].append(p)
+    per_cv: dict[str, dict] = {}
+    for cv, ps in sorted(by_cv.items()):
+        judged = [gold[p["pair_id"]] for p in ps]
+        row = {}
+        for m in METHODS:
+            ranked = sorted((p for p in ps if m in p["sources"]), key=lambda p: p["sources"][m])
+            gains = [gold[p["pair_id"]] for p in ranked][:k]
+            row[m] = {"ndcg": ndcg_at_k(gains, judged, k),
+                      "good": sum(g >= 2 for g in gains), "n": len(gains)}  # fmt: skip
+        per_cv[cv] = row
+    summary = {}
+    for m in METHODS:
+        vals = [r[m]["ndcg"] for r in per_cv.values() if r[m]["ndcg"] is not None]
+        n_ret = sum(r[m]["n"] for r in per_cv.values())
+        summary[m] = {
+            "ndcg_at_10": round(sum(vals) / len(vals), 3) if vals else None,
+            "good_share": round(sum(r[m]["good"] for r in per_cv.values()) / n_ret, 3)
+            if n_ret
+            else None,
+            "cvs": len(vals),
+        }
+    return {"summary": summary, "per_cv": per_cv}
 
 
 def jd_text(doc) -> str:
@@ -301,8 +382,13 @@ def cmd_merge(args) -> int:
     rows = []
     for f in sorted(LABELS_DIR.glob("*.jsonl")):
         rows += [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines() if line]
-    res = merge_labels(rows, {p["pair_id"] for p in pool["pairs"]})
+    cv_of = {p["pair_id"]: p["cv"] for p in pool["pairs"]}
+    res = merge_labels(rows, set(cv_of), cv_of)
     (OUT / "gold.json").write_text(json.dumps(res["gold"], indent=1), encoding="utf-8")
+    (OUT / "disagree.json").write_text(json.dumps(res["disagree_2plus"], indent=1),
+                                       encoding="utf-8")  # fmt: skip
+    duo = ", ".join(f"{k}: {v['kappa_quadratic']} ({v['n']} cặp)"
+                    for k, v in res["kappa_by_pair"].items()) or "–"  # fmt: skip
     lines = [
         "# EN-04: tiến độ gán nhãn CV–JD",
         "",
@@ -317,9 +403,44 @@ def cmd_merge(args) -> int:
         f"| Phân bố nhãn 0/1/2/3 | {' / '.join(str(v) for v in res['label_dist'].values())} |",
         f"| Cặp chấm chồng | {res['overlap_pairs']} · kappa {res['kappa']} · kappa bậc hai "
         f"{res['kappa_quadratic']} (mục tiêu ≥ 0,6) |",
+        f"| Kappa bậc hai theo cặp người | {duo} |",
+        f"| Cặp lệch ≥ 2 bậc (bàn lại) | {len(res['disagree_2plus'])} (disagree.json) |",
+        f"| CV đã chấm đủ (tính được nDCG@10) | {len(res['cvs_complete'])}/{len(pool['cvs'])} |",
+        f"| Chấm dưới 5 giây | {res['fast_labels']} |",
+        f"| Dòng bị bỏ | {res['issues'] or 'không có'} |",
         "",
     ]
     REPORT_MD.write_text("\n".join(lines), encoding="utf-8")
+    print("\n".join(lines))
+    return 0
+
+
+def cmd_eval(args) -> int:
+    """nDCG@10 sơ bộ của 3 nguồn trên các CV đã chấm đủ (gold.json từ lệnh merge)."""
+    pool = json.loads(POOL_JSON.read_text(encoding="utf-8"))
+    gold_file = OUT / "gold.json"
+    if not gold_file.exists():
+        print("chưa có gold.json: chạy lệnh merge trước")
+        return 2
+    gold = json.loads(gold_file.read_text(encoding="utf-8"))
+    cv_of = {p["pair_id"]: p["cv"] for p in pool["pairs"]}
+    cvs = _complete_cvs(set(gold), set(cv_of), cv_of)
+    res = evaluate(pool["pairs"], gold, cvs)
+    (OUT / "eval.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+    names = {"bm25": "BM25 (K)", "vector": "Vector (E)", "hybrid": "Hybrid (H, ranker-v1.1)"}
+    lines = [
+        "",
+        f"## nDCG@10 sơ bộ trên {len(cvs)}/{len(pool['cvs'])} CV đã chấm đủ",
+        "",
+        "| Nguồn | nDCG@10 | Tỷ lệ tin nhãn ≥ 2 trong Top 10 | Số CV |",
+        "|---|---|---|---|",
+    ]
+    for m, v in res["summary"].items():
+        lines.append(f"| {names[m]} | {v['ndcg_at_10']} | {v['good_share']} | {v['cvs']} |")
+    lines += ["", "Thứ tự lý tưởng dựng từ mọi tin đã chấm của CV (pool gộp 3 nguồn, Top 10 mỗi "
+              "nguồn). Số sơ bộ khi chưa chấm đủ 30 CV.", ""]  # fmt: skip
+    with REPORT_MD.open("a", encoding="utf-8") as f:
+        f.write("\n".join(lines))
     print("\n".join(lines))
     return 0
 
@@ -343,6 +464,8 @@ def main(argv: list[str] | None = None) -> int:
     a.set_defaults(fn=cmd_assign)
     m = sub.add_parser("merge")
     m.set_defaults(fn=cmd_merge)
+    e = sub.add_parser("eval")
+    e.set_defaults(fn=cmd_eval)
     args = p.parse_args(argv)
     return args.fn(args)
 
