@@ -8,7 +8,9 @@ Dùng JWT của HR gọi:
      JD chấm như JD dán ở /match/single-jd → cùng cặp CV–JD ra cùng điểm với phía ứng viên.
   3. api.hr_save_rank_results(...) → 1 app.match_requests(kind='hr_rank', corpus_size = số tin
      trong kho dùng tính phân vị) + app.match_results.
-FE sau đó chỉ đọc từ api.v_hr_ranked_candidates và cắt Top N ở client (không gọi lại API này).
+FE sau đó chỉ đọc api.v_hr_ranked_candidates (hoặc api.hr_ranked_top: Top N + lọc bằng SQL) và
+không gọi lại API này khi đổi N / bộ lọc. Gọi lại mà JD, CV, engine và ngày kho tin không đổi → trả
+lại lần chấm cũ (`cached: true`, S6-D02); `force: true` để chấm lại.
 """
 
 from __future__ import annotations
@@ -34,6 +36,17 @@ router = APIRouter()
 
 class HrRankRequest(BaseModel):
     job_id: int = Field(gt=0)
+    force: bool = False  # True: chấm lại dù đầu vào không đổi (S6-D02)
+
+
+def _corpus_day(snapshot) -> str:
+    """Ngày (giờ VN) dựng kho tin: một phần dấu vân tay, kết quả dùng lại tối đa trong ngày."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return (
+        datetime.fromtimestamp(snapshot.built_at, ZoneInfo("Asia/Ho_Chi_Minh")).date().isoformat()
+    )
 
 
 def _rpc_error(e: SupabaseError, default: str) -> HTTPException:
@@ -49,9 +62,15 @@ def _rpc_error(e: SupabaseError, default: str) -> HTTPException:
 
 
 def _run_hr_rank(
-    request: Request, job_id: int, user: User, settings: Settings
+    request: Request, job_id: int, user: User, settings: Settings, force: bool = False
 ) -> tuple[dict, dict]:
-    from ranking.hr_rank import ENGINE_PREFIX, rank_hr_candidates, resolve_cv_vectors
+    from ranking.components import load_ranker_config
+    from ranking.hr_rank import (
+        ENGINE_PREFIX,
+        input_fingerprint,
+        rank_hr_candidates,
+        resolve_cv_vectors,
+    )
     from ranking.rank import SignalsCache
     from ranking.single import prepare_hr_job
     from skillkit.levels.pipeline import SKILLS_YAML
@@ -97,6 +116,25 @@ def _run_hr_rank(
                 },
             )
 
+        # S6-D02: JD, CV, engine và ngày kho tin không đổi → trả lại lần chấm cũ, không chấm lại
+        engine_version = f"{ENGINE_PREFIX}+{load_ranker_config().version}"
+        input_hash = input_fingerprint(payload["job"], candidates, engine_version,
+                                       _corpus_day(snapshot))  # fmt: skip
+        last = payload.get("last_rank") or {}
+        if not force and last.get("request_id") and last.get("input_hash") == input_hash:
+            timings["total"] = _ms(t0)
+            log.info("hr_rank job_id=%s cached request_id=%s", job_id, last["request_id"])
+            return timings, {
+                "request_id": last["request_id"],
+                "job_id": job_id,
+                "ranked_count": last.get("ranked_count") or len(candidates),
+                "engine_version": last.get("engine_version") or engine_version,
+                "corpus_size": last.get("corpus_size"),
+                "latency_ms": int(round(_ms(t0))),
+                "cached": True,
+                "ranked_at": last.get("ranked_at"),
+            }
+
         tax = _taxonomy(SKILLS_YAML, load_taxonomy)
         t = time.perf_counter()
         jd = prepare_hr_job(payload["job"], tax, _analyzer(state))
@@ -117,7 +155,6 @@ def _run_hr_rank(
             embed=cache.vectors_for_texts if cache is not None else None,
             cache=state.match_signals, timings=timings,
         )  # fmt: skip
-        engine_version = f"{ENGINE_PREFIX}+{cfg.version}"
         latency_ms = int(round(_ms(t0)))
 
         results_payload = [
@@ -136,6 +173,7 @@ def _run_hr_rank(
                     "p_latency_ms": latency_ms,
                     "p_results": results_payload,
                     "p_corpus_size": snapshot.corpus_size,
+                    "p_input_hash": input_hash,
                 },
             )
         except SupabaseError as e:
@@ -156,6 +194,7 @@ def _run_hr_rank(
         "engine_version": engine_version,
         "corpus_size": snapshot.corpus_size,
         "latency_ms": latency_ms,
+        "cached": False,
     }
 
 
@@ -168,6 +207,8 @@ async def hr_rank_endpoint(
 ) -> JSONResponse:
     if not limiter.check(user.id, settings.rate_limit_per_minute):
         raise HTTPException(429, {"error": "rate_limited"})
-    timings, payload = await run_in_threadpool(_run_hr_rank, request, body.job_id, user, settings)
+    timings, payload = await run_in_threadpool(
+        _run_hr_rank, request, body.job_id, user, settings, body.force
+    )
     header = ", ".join(f"{k};dur={v}" for k, v in timings.items())
     return JSONResponse(payload, headers={"Server-Timing": header})

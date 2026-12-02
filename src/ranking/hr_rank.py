@@ -17,6 +17,7 @@ tiết ứng viên (S6-T05).
 
 from __future__ import annotations
 
+import hashlib
 import json
 import time
 from collections.abc import Callable, Mapping
@@ -217,3 +218,40 @@ def rank_hr_candidates(
         for i, c in enumerate(scored)
     ]
     return ranked, cfg
+
+
+def input_fingerprint(
+    job: Mapping[str, Any],
+    candidates: list[Mapping[str, Any]],
+    engine_version: str,
+    corpus_day: str,
+) -> str:
+    """Dấu vân tay đầu vào một lượt hr_rank (S6-D02): đổi → phải chấm lại, trùng → dùng lại lần cũ.
+
+    Gồm mọi thứ làm điểm thay đổi: nội dung + kỹ năng + số năm + cấp bậc của JD; hồ sơ từng CV
+    (chức danh, số năm, mục đã đọc, kỹ năng + mức bằng chứng), thứ tự không quan trọng; engine
+    (`hr-rank-v2+<ranker>`); NGÀY của kho tin (phân vị K/E trôi nhẹ khi kho đổi, nên kết quả dùng
+    lại tối đa trong ngày). KHÔNG gồm vector đã lưu (suy ra từ nội dung đoạn) và thời điểm."""
+    keys = ("title", "description", "requirements", "preferred", "years_exp_min", "seniority",
+            "work_mode", "job_family_id")  # fmt: skip
+    jd: dict[str, Any] = {k: job.get(k) for k in keys}
+    jd["skills"] = sorted(
+        (str(s.get("skill_id") or s.get("slug")), str(s.get("level")))
+        for s in job.get("skills") or []
+    )
+    cvs = sorted(
+        (
+            str(c["cv_id"]),
+            c.get("target_title"),
+            c.get("years_exp"),
+            c.get("sections") or {},
+            sorted(
+                (str(s.get("skill_id") or s.get("slug")), str(s.get("evidence_level")))
+                for s in c.get("skills") or []
+            ),  # fmt: skip
+        )
+        for c in candidates
+    )
+    blob = json.dumps([engine_version, corpus_day, jd, cvs], ensure_ascii=False, sort_keys=True,
+                      default=str)  # fmt: skip
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()

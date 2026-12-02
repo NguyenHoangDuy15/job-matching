@@ -2206,6 +2206,91 @@ exception when others then
 end $$;
 reset role;
 
+-- Test nhóm 16c (S6-D02, migration 0042): Top N + lọc không chấm lại, input_hash, CV chưa xếp hạng
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+select api.hr_save_rank_results(
+  3, '{"K":0.25,"M":0.35,"E":0.30,"X":0.10}'::jsonb, 'hr-rank-v2+test', 40,
+  jsonb_build_array(
+    jsonb_build_object('cv_id', 'c1000000-0000-0000-0000-000000000001', 'score_h', 84.5, 'k', 0.8, 'm', 0.9, 'e', null, 'x', 1.0,
+                       'gap', jsonb_build_object('strong', jsonb_build_array(jsonb_build_object('skill_id', 'python')), 'weak', '[]'::jsonb, 'missing', '[]'::jsonb))
+  ), 1234, repeat('ab', 32)
+) \gset s6d02_
+insert into results select 'S6-D02 hr_get_rank_inputs: last_rank có input_hash của lần chấm mới nhất',
+  (api.hr_get_rank_inputs(3) -> 'last_rank' ->> 'input_hash'), repeat('ab', 32);
+insert into results select 'S6-D02 hr_ranked_top: Top N = 1, đủ thông tin, không chấm lại',
+  (d ->> 'ranked_total') || '|' || (d ->> 'filtered') || '|' || jsonb_array_length(d -> 'items')::text
+    || '|' || (d -> 'items' -> 0 ->> 'score_h') || '|' || (d ->> 'corpus_size'),
+  '1|1|1|84.50|1234'
+  from (select api.hr_ranked_top(3, 1) as d) x;
+insert into results select 'S6-D02 hr_ranked_top: lọc kỹ năng theo gap (quy tắc FE), năm KN, trạng thái',
+  (api.hr_ranked_top(3, 10, null, array['python']) ->> 'filtered') || '|' ||
+  (api.hr_ranked_top(3, 10, null, array['python', 'rust']) ->> 'filtered') || '|' ||
+  (api.hr_ranked_top(3, 10, 3) ->> 'filtered') || '|' ||
+  (api.hr_ranked_top(3, 10, 4) ->> 'filtered') || '|' ||
+  (api.hr_ranked_top(3, 0, null, null, 'new') ->> 'filtered') || '|' ||
+  (api.hr_ranked_top(3, 0, null, null, 'rejected') ->> 'filtered'),
+  '1|0|1|0|1|0';
+do $$
+declare v_state text;
+begin
+  perform api.hr_ranked_top(3, 51);
+  insert into results values ('S6-D02 hr_ranked_top: top_n > 50 bị từ chối', 'ok', '22023');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-D02 hr_ranked_top: top_n > 50 bị từ chối', v_state, '22023');
+end $$;
+reset role;
+
+-- CV mới đọc xong sau lần chấm → unranked_parsed = 1 (view và RPC), rồi trả lại trạng thái cũ
+insert into app.cvs (id, org_id, job_id, batch_id, uploaded_by, candidate_label, storage_path,
+                     file_sha256, mime, size_bytes, parse_status)
+values ('c1000000-0000-0000-0000-000000000004'::uuid,
+        '10000000-0000-0000-0000-00000000000a', 3, current_setting('test.hr_batch')::uuid,
+        '00000000-0000-0000-0000-00000000000b', 'new_cv.pdf',
+        'o/10000000-0000-0000-0000-00000000000a/3/c1000000-0000-0000-0000-000000000004.pdf',
+        decode(repeat('44', 32), 'hex'), 'application/pdf', 1000, 'parsed');
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+insert into results select 'S6-D02 hr_ranked_top: unranked_parsed đếm CV mới chưa xếp hạng',
+  (api.hr_ranked_top(3) ->> 'unranked_parsed'), '1';
+reset role;
+delete from app.cvs where id = 'c1000000-0000-0000-0000-000000000004'::uuid;
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000c","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000b"}';
+do $$
+declare v_state text;
+begin
+  perform api.hr_ranked_top(3);
+  insert into results values ('S6-D02 hr_ranked_top: HR B không đọc kết quả của A', 'ok', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-D02 hr_ranked_top: HR B không đọc kết quả của A', v_state, 'P0002');
+end $$;
+reset role;
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+do $$
+declare v_state text;
+begin
+  perform api.hr_ranked_top(3);
+  insert into results values ('S6-D02 hr_ranked_top: seeker bị chặn', 'ok', '42501');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-D02 hr_ranked_top: seeker bị chặn', v_state, '42501');
+end $$;
+reset role;
+set role anon;
+set request.jwt.claims = '{}';
+do $$ begin
+  perform api.hr_ranked_top(3);
+  insert into results values ('S6-D02 hr_ranked_top: anon bị chặn', 'gọi được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('S6-D02 hr_ranked_top: anon bị chặn', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
 -- Test nhóm 17 (S6-T05, migration 0037): chi tiết ứng viên & đối chiếu file gốc, cô lập theo công ty
 set role authenticated;
 set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
