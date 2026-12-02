@@ -9,6 +9,10 @@
     uv run python scripts/build_label_pool.py merge    # tiến độ (% cặp), kappa, kiểm dữ liệu
     # 4. Trên các CV đã chấm đủ: nDCG@10 của BM25 / vector / hybrid (S5-D08)
     uv run python scripts/build_label_pool.py eval
+    # 5. Kiểm nhãn Claude bằng người: trang trống nhãn 62 cặp chấm chồng (Tùng, Thịnh) + 60 cặp
+    #    kiểm (Duy); JSONL người chấm bỏ vào data/eval/label_pool/labels_human/ rồi
+    uv run python scripts/build_label_pool.py check-pages
+    uv run python scripts/build_label_pool.py agree     # kappa người–người, người–Claude
 
 Nguồn 30 CV (thư mục data/ không lên git):
   r01–r10  CV thật đã xin phép (data/cv_real/, cùng bộ S3-D06)
@@ -38,6 +42,9 @@ OUT = ROOT / "data" / "eval" / "label_pool"
 POOL_JSON = OUT / "pool.json"
 LABELS_DIR = OUT / "labels"
 REPORT_MD = ROOT / "reports" / "en04_label_progress.md"
+HUMAN_DIR = OUT / "labels_human"  # nhãn người chấm để kiểm (tách khỏi nhãn Claude ở labels/)
+HUMAN_REPORT = ROOT / "reports" / "en04_human_check.md"
+AUDIT_N = 60  # số cặp người kiểm nhãn Claude
 PERSONAS = ROOT / "tests" / "fixtures" / "cv" / "pool_personas.yaml"
 SOURCES = {
     "r": ROOT / "data" / "cv_real",
@@ -190,6 +197,62 @@ def _complete_cvs(labeled: set[str], pair_ids: set[str], cv_of: dict[str, str]) 
     for pid in pair_ids:
         need[cv_of[pid]].add(pid)
     return sorted(cv for cv, ids in need.items() if ids <= labeled)
+
+
+def overlap_ids(pairs: list[dict], plan: dict[str, list[str]]) -> list[str]:
+    """Cặp được giao cho ≥ 2 người (cặp chấm chồng), giữ thứ tự xáo của pool."""
+    n = Counter(pid for ids in plan.values() for pid in ids)
+    return [p["pair_id"] for p in pairs if n[p["pair_id"]] >= 2]
+
+
+def audit_sample(pairs: list[dict], exclude: set[str], n: int = AUDIT_N,
+                 seed: int = SEED + 2) -> list[str]:  # fmt: skip
+    """`n` cặp ngẫu nhiên ngoài `exclude` để người kiểm nhãn Claude; trả theo thứ tự gom CV."""
+    pool = [p for p in pairs if p["pair_id"] not in exclude]
+    pick = random.Random(seed).sample(pool, min(n, len(pool)))
+    first = {}
+    for i, p in enumerate(pairs):
+        first.setdefault(p["cv"], i)
+    order = {p["pair_id"]: i for i, p in enumerate(pairs)}
+    return [p["pair_id"] for p in sorted(pick, key=lambda p: (first[p["cv"]], order[p["pair_id"]]))]
+
+
+def _latest(rows: list[dict]) -> dict[str, dict[str, int]]:
+    """{người: {cặp: nhãn}} lấy nhãn mới nhất; bỏ dòng nhãn lạ hoặc thiếu người."""
+    out: dict[str, dict[str, int]] = defaultdict(dict)
+    for r in sorted(rows, key=lambda r: r.get("ts", "")):
+        if str(r.get("label")) in LABEL_KEYS and r.get("annotator") and r.get("pair_id"):
+            out[r["annotator"]][r["pair_id"]] = int(r["label"])
+    return out
+
+
+def agreement(human_rows: list[dict], proxy: dict[str, int]) -> dict:
+    """Kappa người–người trên cặp chung và kappa từng người với nhãn Claude (`proxy`)."""
+
+    def stats(x: dict[str, int], y: dict[str, int]) -> dict:
+        ids = sorted(set(x) & set(y))
+        a, b = [x[i] for i in ids], [y[i] for i in ids]
+        return {
+            "n": len(ids),
+            "kappa": cohen_kappa(a, b),
+            "kappa_quadratic": cohen_kappa(a, b, "quadratic"),
+            "exact": round(sum(u == v for u, v in zip(a, b, strict=True)) / len(ids), 3)
+            if ids
+            else None,
+            "mean_diff": round(sum(u - v for u, v in zip(a, b, strict=True)) / len(ids), 2)
+            if ids
+            else None,
+            "disagree_2plus": [i for i, u, v in zip(ids, a, b, strict=True) if abs(u - v) >= 2],
+        }
+
+    people = _latest(human_rows)
+    names = sorted(people)
+    duos = {f"{p}–{q}": stats(people[p], people[q])
+            for i, p in enumerate(names) for q in names[i + 1:]}  # fmt: skip
+    vs_claude = {p: stats(people[p], proxy) for p in names}
+    return {"labels": {p: len(v) for p, v in people.items()},
+            "human_human": {k: v for k, v in duos.items() if v["n"]},
+            "human_claude": vs_claude}  # fmt: skip
 
 
 def evaluate(pool_pairs: list[dict], gold: dict[str, int], cvs: list[str], k: int = TOP) -> dict:
@@ -410,6 +473,13 @@ def cmd_merge(args) -> int:
         f"| Dòng bị bỏ | {res['issues'] or 'không có'} |",
         "",
     ]
+    proxy = sum(r.get("source") == "claude-proxy" for r in rows)
+    if proxy:  # nhãn Claude chấm thay: ghi ngay đầu báo cáo, không để bị hiểu là người chấm
+        lines[1:1] = ["", f"> **{proxy}/{len(rows)} dòng nhãn do Claude chấm thay người** "
+                      "(`source: \"claude-proxy\"`). Kappa ở dưới là độ nhất quán giữa hai lượt "
+                      "của cùng một mô hình, không phải kappa người–người; nDCG@10 chưa được "
+                      "người kiểm. Kiểm bằng người: lệnh `check-pages` / `agree`, kết quả ở "
+                      "`reports/en04_human_check.md`."]  # fmt: skip
     REPORT_MD.write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))
     return 0
@@ -445,6 +515,63 @@ def cmd_eval(args) -> int:
     return 0
 
 
+# ---- Kiểm nhãn Claude bằng người (S5-D08, sau khi nhãn 620 cặp do Claude chấm thay) -----
+def cmd_check_pages(args) -> int:
+    """Trang trống nhãn: 62 cặp chấm chồng cho từng người chấm chồng + `AUDIT_N` cặp kiểm."""
+    pool = json.loads(POOL_JSON.read_text(encoding="utf-8"))
+    plan = json.loads((OUT / "assignment.json").read_text(encoding="utf-8"))
+    guide = html.escape((ROOT / "docs/labeling/relevance_guide_v1.md").read_text(encoding="utf-8"))
+    ov = overlap_ids(pool["pairs"], plan)
+    audit = audit_sample(pool["pairs"], set(ov), args.n)
+    pages = {f"{who}_chong": ov for who in args.overlap_people}
+    pages[f"{args.auditor}_kiem"] = audit
+    (OUT / "check_pairs.json").write_text(json.dumps(pages, indent=1), encoding="utf-8")
+    HUMAN_DIR.mkdir(parents=True, exist_ok=True)
+    for who, ids in pages.items():
+        (OUT / f"label_{who}.html").write_text(render_html(who, pool, ids, guide), encoding="utf-8")
+        print(f"  {who}: {len(ids)} cặp → {OUT / f'label_{who}.html'}")
+    return 0
+
+
+def cmd_agree(args) -> int:
+    """Kappa người–người và người–Claude từ `labels_human/` → reports/en04_human_check.md."""
+    proxy: dict[str, int] = {}
+    for f in sorted(LABELS_DIR.glob("*.jsonl")):
+        for line in f.read_text(encoding="utf-8").splitlines():
+            r = json.loads(line) if line else {}
+            if r.get("source") == "claude-proxy" and r.get("pass") == 1:
+                proxy[r["pair_id"]] = int(r["label"])
+    rows = []
+    for f in sorted(HUMAN_DIR.glob("*.jsonl")):
+        rows += [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines() if line]
+    rows = [r for r in rows if r.get("source") != "claude-proxy"]  # chỉ nhãn người
+    res = agreement(rows, proxy)
+
+    def row(name: str, s: dict) -> str:
+        return (f"| {name} | {s['n']} | {s['kappa']} | {s['kappa_quadratic']} | {s['exact']} | "
+                f"{s['mean_diff']} | {len(s['disagree_2plus'])} |")  # fmt: skip
+
+    head = ["| Cặp so | Số cặp | Kappa | Kappa bậc hai | Trùng nhãn | Lệch TB | Lệch ≥ 2 |",
+            "|---|---|---|---|---|---|---|"]  # fmt: skip
+    hc = [s["kappa_quadratic"] for s in res["human_claude"].values() if s["n"]]
+    verdict = ("chưa có nhãn người" if not hc else
+               "người–Claude đạt ≥ 0,6: có cơ sở dùng 620 nhãn Claude để tính nDCG@10"
+               if min(k or 0 for k in hc) >= 0.6 else
+               "người–Claude < 0,6: nDCG@10 trên nhãn Claude chỉ là số sơ bộ")  # fmt: skip
+    lines = ["# EN-04: kiểm nhãn bằng người (S5-D08)", "",
+             f"Nhãn người: {res['labels'] or 'chưa có'} · nhãn Claude (lượt 1): {len(proxy)} cặp",
+             "", "## Người – người (cặp chấm chồng)", "", *head,
+             *(row(k, v) for k, v in res["human_human"].items()),
+             "", "## Người – Claude", "", *head,
+             *(row(f"{k} – Claude", v) for k, v in res["human_claude"].items()),
+             "", "Lệch TB = nhãn người − nhãn Claude (âm: Claude chấm cao tay hơn).", "",
+             f"**Kết luận:** {verdict}.", ""]  # fmt: skip
+    HUMAN_REPORT.write_text("\n".join(lines), encoding="utf-8")
+    (OUT / "human_check.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
+    print("\n".join(lines))
+    return 0
+
+
 TEMPLATE_FILE = ROOT / "scripts" / "label_pool_template.html"  # trang 1 file, không cần mạng
 
 
@@ -466,6 +593,13 @@ def main(argv: list[str] | None = None) -> int:
     m.set_defaults(fn=cmd_merge)
     e = sub.add_parser("eval")
     e.set_defaults(fn=cmd_eval)
+    c = sub.add_parser("check-pages", help="trang trống nhãn để người kiểm nhãn Claude")
+    c.add_argument("--overlap-people", nargs="+", default=["tung", "thinh"])
+    c.add_argument("--auditor", default="duy")
+    c.add_argument("--n", type=int, default=AUDIT_N)
+    c.set_defaults(fn=cmd_check_pages)
+    g = sub.add_parser("agree", help="kappa người–người, người–Claude từ labels_human/")
+    g.set_defaults(fn=cmd_agree)
     args = p.parse_args(argv)
     return args.fn(args)
 

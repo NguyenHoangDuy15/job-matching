@@ -44,26 +44,48 @@ Kết quả: `reports/en04_label_progress.md` (chỉ số liệu, lên git đư�
 `disagree.json`, `eval.json` ở `data/eval/label_pool/` (không lên git). Bất đồng: nhãn chốt lấy
 mức thấp hơn (quy tắc 1 của hướng dẫn).
 
-## Kết quả buổi 04/12/2026 (S5-D08)
+## Tình trạng 04/12/2026: buổi gán nhãn chung CHƯA diễn ra
 
-Chi tiết: `reports/en04_label_progress.md`.
+Chi tiết số liệu: `reports/en04_label_progress.md`.
 
-| Chỉ số | Kết quả | Mục tiêu |
+**Chưa có người chấm cặp nào.** Thay cho buổi chấm, Duy giao cho Claude (trợ lý AI) chấm hết 620
+cặp, thay cả ba lượt duy/tung/thinh. 682 dòng nhãn đều có `source: "claude-proxy"`, cùng một thời
+điểm, không có thời gian chấm từng cặp. Không có hiệu chuẩn, không có hai lần tải JSONL, Tùng và
+Thịnh chưa tham gia. Phần chính của task ("điều phối buổi gán nhãn chung") **chưa xong**.
+
+| Chỉ số | Số hiện có | Dùng được chưa |
 |---|---|---|
-| Cặp có nhãn | 620/620 (100%) | ≥ 310 (50%) |
-| CV chấm đủ để tính nDCG@10 | 30/30 | – |
-| Phân bố nhãn 0/1/2/3 (nhãn chốt) | 38 / 222 / 203 / 157 | – |
-| Kappa bậc hai trên 62 cặp chấm chồng | 0,901 (kappa thường 0,752); lệch ≥ 2 bậc: 0 | ≥ 0,6 |
-| nDCG@10 BM25 / vector / hybrid | 0,749 / 0,817 / 0,692 | – |
+| Cặp có nhãn | 620/620, 30/30 CV đủ | Nhãn của Claude, chưa người kiểm |
+| Kappa bậc hai trên 62 cặp chấm chồng | 0,901 | **Không.** Hai lượt của cùng một mô hình, không phải người–người |
+| nDCG@10 BM25 / vector / hybrid | 0,749 / 0,817 / 0,692 | Chỉ là số sơ bộ. "Hybrid thấp hơn vector" có thể do nhãn AI nghiêng về vector |
 
-**Cách chấm thực tế khác kế hoạch ở trên.** Duy giao cho Claude (trợ lý AI) chấm thay cả ba lượt
-duy/tung/thinh, nên Tùng và Thịnh chưa chấm cặp nào, không có buổi hiệu chuẩn và không tải JSONL
-giữa buổi. Mỗi dòng nhãn có `source: "claude-proxy"`. Vì vậy kappa 0,901 chỉ là độ nhất quán giữa
-hai lượt chấm của cùng một mô hình, **không thay được kappa người–người** của EN-04. Việc cần làm
-tiếp:
+Khi báo cáo (review Sprint 5, giảng viên): nói rõ nhãn do AI chấm, chưa có kappa người–người.
 
-1. Tùng và Thịnh chấm độc lập 62 cặp chấm chồng (lọc theo `assignment.json`), gửi JSONL, Duy chạy
-   lại `merge` để có kappa thật.
-2. Một người xem lại khoảng 60 cặp ngẫu nhiên (10%) để đo độ lệch người–Claude trước khi dùng
-   nDCG@10 làm số chính thức.
-3. Hybrid (ranker-v1.1) thấp hơn vector ở cả ba nhóm CV: xem lại trọng số trộn ở S6.
+## Việc còn lại: kiểm bằng người (khoảng 45 phút)
+
+Trang đã sinh sẵn (`uv run python scripts/build_label_pool.py check-pages`), **trống nhãn**, không
+hiện nhãn Claude, nguồn hay thứ hạng. Gửi riêng từng người như file cũ, không đưa lên git.
+
+| Người | File | Cặp | Thời gian |
+|---|---|---|---|
+| Tùng | `label_tung_chong.html` | 62 cặp chấm chồng (26 CV) | ~30 phút |
+| Thịnh | `label_thinh_chong.html` | cùng 62 cặp, chấm độc lập | ~30 phút |
+| Duy | `label_duy_kiem.html` | 60 cặp ngẫu nhiên ngoài 62 cặp trên (26 CV) | ~30 phút |
+
+Chấm như hướng dẫn ở trên (phím `0`–`3`, phân vân ghi chú). Xong bấm **Tải JSONL**, gửi Duy file
+`labels_tung_chong.jsonl` / `labels_thinh_chong.jsonl` / `labels_duy_kiem.jsonl`.
+
+```bash
+# chép 3 file vào data/eval/label_pool/labels_human/ (KHÔNG chép vào labels/)
+uv run python scripts/build_label_pool.py agree   # → reports/en04_human_check.md
+```
+
+Đọc kết quả:
+
+- **Tùng–Thịnh** (kappa bậc hai, mục tiêu ≥ 0,6): kappa người–người của EN-04, số thay cho 0,901.
+- **Mỗi người – Claude**: ≥ 0,6 thì có cơ sở dùng 620 nhãn Claude để tính nDCG@10; dưới 0,6 thì
+  nDCG@10 chỉ ghi là sơ bộ và phải chấm lại bằng người. Cột "Lệch TB" âm nghĩa là Claude chấm cao
+  tay hơn người.
+- Cặp lệch ≥ 2 bậc: bàn lại theo hướng dẫn v1, ghi quyết định vào ghi chú.
+
+Sau đó mới merge PR #732, đóng #536 và cập nhật mục "Còn lại" của `reports/s4_d08_label_pool.md`.
