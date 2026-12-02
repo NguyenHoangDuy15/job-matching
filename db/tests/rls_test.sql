@@ -1986,6 +1986,30 @@ insert into results select 'S6-T01 cv_batches: admin không đọc lô CV của 
   from app.cv_batches;
 reset role;
 
+-- Test nhóm 14 (S6-T02, migration 0034): refresh_cv_batch_status chỉ dành cho server/worker
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+do $$ begin
+  perform app.refresh_cv_batch_status(current_setting('test.hr_batch')::uuid);
+  insert into results values ('S6-T02 refresh_cv_batch_status: HR không tự gọi được', 'gọi được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('S6-T02 refresh_cv_batch_status: HR không tự gọi được', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
+set role anon;
+set request.jwt.claims = '{}';
+do $$ begin
+  perform app.refresh_cv_batch_status(current_setting('test.hr_batch')::uuid);
+  insert into results values ('S6-T02 refresh_cv_batch_status: anon không gọi được', 'gọi được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('S6-T02 refresh_cv_batch_status: anon không gọi được', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
+insert into results select 'S6-T02 refresh_cv_batch_status: đang còn queued → processing',
+  app.refresh_cv_batch_status(current_setting('test.hr_batch')::uuid), 'processing';
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 
