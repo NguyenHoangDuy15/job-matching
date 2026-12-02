@@ -2,6 +2,7 @@
 
 import { AlertTriangle, ExternalLink } from "lucide-react";
 import Link from "next/link";
+import { AiExplanation } from "@/components/explain/ai-explanation";
 import { SaveJobButton } from "@/components/jobs/save-job-button";
 import { ScoreBox } from "@/components/match/match-card";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -155,6 +156,7 @@ export function JdReport({
             để điểm sát hơn.
           </p>
           <p className="text-xs text-muted-foreground">{r.explanation}</p>
+          <AiExplanation requestId={r.request_id} rank={1} auto sample={sample} />
         </div>
 
         <aside className="grid content-start gap-3 rounded-lg border p-3 text-sm md:col-span-2 xl:col-span-1">

@@ -97,6 +97,7 @@ export function MatchResults({
                 <MatchCard
                   result={r}
                   sample={source === "mock"}
+                  requestId={data.request_id}
                   saved={r.public_id != null && savedIds.includes(r.public_id)}
                   cvId={request.cv_id}
                 />
