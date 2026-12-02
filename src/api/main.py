@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 
 from api.cv import router as cv_router
 from api.cv_batch import router as cv_batch_router
+from api.explain import router as explain_router
 from api.hr_rank import router as hr_rank_router
 from api.jd_parse import router as jd_parse_router
 from api.match import router as match_router
@@ -38,6 +39,8 @@ async def lifespan(app: FastAPI):
     threading.Thread(target=warm, daemon=True).start()  # không chặn cổng mở (Cloud Run/HF đợi)
     if not hasattr(app.state, "match_engine"):  # test có thể gắn sẵn kho tin giả
         setup_matcher(app, settings)
+    if not hasattr(app.state, "explain_parts"):  # S7-D02: nạp từ điển + Guard, mở sẵn kết nối cache
+        threading.Thread(target=warm_explain, args=(app, settings), daemon=True).start()
     if not hasattr(app.state, "metrics"):  # S4-T04; test gắn sẵn bộ ghi giả
         app.state.metrics = MetricsRecorder(settings.metrics_database_url)
     yield
@@ -70,6 +73,15 @@ def setup_matcher(app: FastAPI, settings) -> None:
     threading.Thread(target=db.warm, daemon=True).start()  # mở sẵn kết nối kiểm tin còn mở
 
 
+def warm_explain(app: FastAPI, settings) -> None:
+    from api.explain import parts
+
+    try:
+        parts(app.state, settings)[3].warm()
+    except Exception:  # noqa: BLE001 — lượt /explain đầu tự nạp lại
+        logging.getLogger("api").exception("nạp sẵn /explain lỗi")
+
+
 app = FastAPI(title="Job Matching API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
@@ -85,6 +97,7 @@ app.include_router(match_single_router)
 app.include_router(hr_rank_router)
 app.include_router(jd_parse_router)
 app.include_router(cv_batch_router)
+app.include_router(explain_router)
 
 
 @app.exception_handler(HTTPException)

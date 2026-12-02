@@ -1,4 +1,4 @@
-"""Prompt + JSON schema cho giải thích (S7-D01, US-30).
+"""Prompt + JSON schema cho giải thích (S7-D01, US-30; bản cho HR: S7-D02).
 
 Chặn bịa ngay ở bước sinh: `mentions[].skill_id` là enum CHỈ gồm kỹ năng trong bảng bằng chứng
 của đúng cặp CV–JD này (thường < 30 giá trị, dưới ngưỡng ~120 Gemini nhận). Lớp kiểm tra sau
@@ -12,6 +12,7 @@ import json
 from explain.evidence import EvidenceTable
 
 CLAIMS = ("has", "partial", "missing")
+AUDIENCES = ("seeker", "hr")
 
 RULES = """Bạn viết 2–3 câu tiếng Việt giải thích cho NGƯỜI TÌM VIỆC vì sao tin tuyển dụng này hợp
 (hoặc chưa hợp) với CV của họ, và nên bổ sung gì. Bạn CHỈ được dùng BẢNG BẰNG CHỨNG bên dưới.
@@ -37,6 +38,33 @@ Quy tắc bắt buộc:
 9. Chỉ gọi kỹ năng là "bắt buộc" / "ưu tiên" đúng như "muc" trong bảng; đừng gộp hai mức vào
    cùng một vế câu có chữ "bắt buộc" hoặc "ưu tiên".
 10. Bảng không có kỹ năng nào: dựa vào số năm và điểm, improve khuyên bổ sung kỹ năng vào CV."""
+
+# Bản cho nhà tuyển dụng (trang ứng viên HR, S7-D03): cùng luật chống bịa, đổi người đọc và việc
+# nên làm (hỏi thêm khi phỏng vấn thay vì sửa CV). Guard cấm chữ "bạn" ở bản này.
+RULES_HR = (
+    RULES.replace(
+        "Bạn viết 2–3 câu tiếng Việt giải thích cho NGƯỜI TÌM VIỆC vì sao tin tuyển dụng này hợp\n"
+        "(hoặc chưa hợp) với CV của họ, và nên bổ sung gì.",
+        "Bạn viết 2–3 câu tiếng Việt cho NHÀ TUYỂN DỤNG giải thích vì sao ứng viên này hợp (hoặc\n"
+        "chưa hợp) với tin tuyển dụng, và nên hỏi thêm gì khi phỏng vấn.",
+    )
+    .replace(
+        '"improve" (1 câu): nên bổ sung gì.', '"improve" (1 câu): nên hỏi thêm gì khi phỏng vấn.'
+    )
+    .replace(
+        'Nhóm "chưa rõ": khuyên ghi rõ vào Kinh nghiệm/Dự án.',
+        'Nhóm "chưa rõ": nên hỏi ứng viên đã dùng thế nào.',
+    )
+    .replace('KHÔNG nói người dùng "không biết".', 'KHÔNG nói ứng viên "không biết".')
+    .replace(
+        '7. Xưng "bạn", giọng trung tính, không hứa hẹn kết quả tuyển dụng.',
+        '7. Gọi là "ứng viên", KHÔNG dùng chữ "bạn"; giọng trung tính, không kết luận tuyển '
+        "hay loại.",
+    )
+    .replace(
+        "improve khuyên bổ sung kỹ năng vào CV.", "improve khuyên hỏi thêm kỹ năng khi phỏng vấn."
+    )
+)
 
 EXAMPLE_TABLE = {
     "vi_tri": "Backend Developer (Java)",
@@ -65,6 +93,13 @@ EXAMPLE_OUT = {
         {"skill_id": "kafka", "claim": "missing"},
     ],
 }
+EXAMPLE_OUT_HR = {
+    "fit": "Ứng viên có 3 năm kinh nghiệm, đủ mức 2 năm tin yêu cầu, và CV có bằng chứng dùng Java "
+    "trong dự án, đúng kỹ năng bắt buộc chính của vị trí.",
+    "improve": "Spring Boot mới chỉ được liệt kê, nên hỏi ứng viên đã dùng thế nào; Kafka là kỹ "
+    "năng ưu tiên mà CV chưa thể hiện.",
+    "mentions": EXAMPLE_OUT["mentions"],
+}
 
 
 def table_json(table: EvidenceTable) -> str:
@@ -72,14 +107,19 @@ def table_json(table: EvidenceTable) -> str:
 
 
 def build_prompt(
-    table: EvidenceTable, max_chars: int, feedback: list[str] | None = None, max_per_part: int = 4
+    table: EvidenceTable,
+    max_chars: int,
+    feedback: list[str] | None = None,
+    max_per_part: int = 4,
+    audience: str = "seeker",
 ) -> str:
+    rules, example = (RULES_HR, EXAMPLE_OUT_HR) if audience == "hr" else (RULES, EXAMPLE_OUT)
     parts = [
-        RULES.replace("{max_chars}", str(max_chars)).replace("{max_per_part}", str(max_per_part)),
+        rules.replace("{max_chars}", str(max_chars)).replace("{max_per_part}", str(max_per_part)),
         "\nVÍ DỤ (bảng khác, chỉ để xem cách viết):\n"
         + json.dumps(EXAMPLE_TABLE, ensure_ascii=False)
         + "\n→ "
-        + json.dumps(EXAMPLE_OUT, ensure_ascii=False),
+        + json.dumps(example, ensure_ascii=False),
         "\nBẢNG BẰNG CHỨNG:\n<<<\n" + table_json(table) + "\n>>>",
     ]
     if feedback:

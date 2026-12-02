@@ -43,6 +43,9 @@ class Explanation:
     warnings: list = field(default_factory=list)
     tokens: dict = field(default_factory=lambda: {"input": 0, "output": 0})
     ms: int = 0
+    audience: str = "seeker"
+    reason: str | None = None  # câu mẫu vì: no_key · busy · no_skills · rejected · llm_error
+    table_hash: str = ""  # sha256 bảng đã cắt + prompt_version + audience (khóa cache)
 
     @property
     def text(self) -> str:
@@ -88,8 +91,10 @@ def _join(names: list[str]) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " và " + names[-1]
 
 
-def template(table: EvidenceTable) -> dict:
-    """Câu mẫu chỉ ghép tên kỹ năng trong bảng: dùng khi không có / không tin được LLM."""
+def template(table: EvidenceTable, audience: str = "seeker") -> dict:
+    """Câu mẫu chỉ ghép tên kỹ năng trong bảng: dùng khi không có / không tin được LLM.
+    audience hr: gọi "ứng viên", việc nên làm là hỏi thêm khi phỏng vấn."""
+    hr = audience == "hr"
     rows = table.rows
     strong, n = [], 0
     for r in (r for r in rows if r.group == "strong"):
@@ -116,11 +121,21 @@ def template(table: EvidenceTable) -> dict:
     if table.cv_years is not None and table.required_years is not None:
         enough = "đủ" if table.cv_years >= table.required_years else "chưa đủ"
         fit.append(
-            f"Bạn có {_years(table.cv_years)} năm kinh nghiệm, {enough} mức "
+            f"{'Ứng viên' if hr else 'Bạn'} có {_years(table.cv_years)} năm kinh nghiệm, "
+            f"{enough} mức "
             f"{_years(table.required_years)} năm tin yêu cầu."
         )
     miss = sorted(missing, key=lambda r: r.level != "required")[:2]
-    if missing:
+    if missing and hr:
+        improve = (
+            f"Nên hỏi thêm về {_join([r.name for r in miss])} khi phỏng vấn, vì CV chưa thể hiện."
+        )
+    elif weak and hr:
+        names = _join([r.name for r in weak[:2]])
+        improve = f"Nên hỏi ứng viên đã dùng {names} thế nào, vì CV mới chỉ liệt kê."
+    elif hr:
+        improve = "Có thể hỏi thêm kết quả cụ thể của từng dự án khi phỏng vấn."
+    elif missing:
         improve = (
             f"Nên bổ sung {_join([r.name for r in miss])} nếu đã dùng thật, vì CV chưa thể hiện."
         )
@@ -176,34 +191,49 @@ class Explainer:
         n = self.cfg.get("max_per_group")
         return trim(table, n) if n else table
 
-    def explain(self, table: EvidenceTable) -> Explanation:
-        """`table`: bảng đầy đủ (build_table); kiểm tra theo bảng đã cắt (prepare)."""
+    def key(self, table: EvidenceTable, audience: str = "seeker") -> bytes:
+        """Khóa cache của bảng ĐÃ CẮT: phiên bản prompt + người đọc + nội dung bảng."""
+        return self.prepare(table).digest(f"{self.cfg['prompt_version']}|{audience}")
+
+    def explain(
+        self, table: EvidenceTable, audience: str = "seeker", allow_llm=True
+    ) -> Explanation:
+        """`table`: bảng đầy đủ (build_table); kiểm tra theo bảng đã cắt (prepare).
+        allow_llm=False (hết lượt gọi): chỉ đọc cache, trượt thì câu mẫu (reason busy)."""
         t0 = self.clock()
         cfg = self.cfg
+        key = self.key(table, audience)
         table = self.prepare(table)
         models = list(cfg.get("models") or [])
-        key = table.digest(cfg["prompt_version"])
         attempts: list[dict] = []
         tokens = {"input": 0, "output": 0}
+        meta = {"audience": audience, "table_hash": key.hex()}
+        reason = "no_key" if self.client is None else ("no_skills" if not table.rows else None)
         if self.client is not None and table.rows:
             for model in models:
                 hit = self.store.get(key, model) if self.store else None
                 if hit is None:
                     continue
-                res = self.guard.check(hit, table)
+                res = self.guard.check(hit, table, audience)
                 if res.ok:  # cache chỉ chứa câu đạt; kiểm lại phòng khi đổi Guard
                     self.store.usage(model, 0, 0, 0.0, True)
-                    return self._done(hit, res, "cache", t0, model=model)
+                    return self._done(hit, res, "cache", t0, model=model, **meta)
+            if not (allow_llm() if callable(allow_llm) else allow_llm):
+                models, reason = [], "busy"
             budget = float(cfg.get("budget_s", 4.0))
             feedback = None
-            for i in range(1 + int(cfg.get("retries", 1))):
+            for i in range(1 + int(cfg.get("retries", 1)) if models else 0):
                 left = budget - (self.clock() - t0)
                 if left <= 0 or (i > 0 and left < float(cfg.get("min_retry_s", 1.5))):
                     attempts.append({"status": "no_time"})
                     break
                 model = models[0]
                 prompt = build_prompt(
-                    table, int(cfg["max_chars"]), feedback, int(cfg.get("max_skills_per_part", 4))
+                    table,
+                    int(cfg["max_chars"]),
+                    feedback,
+                    int(cfg.get("max_skills_per_part", 4)),
+                    audience,
                 )
                 gen = self.llm_cfg.generation.get(model) or {}
                 try:
@@ -212,6 +242,7 @@ class Explainer:
                     )
                 except LlmError as e:
                     attempts.append({"status": "error", "error": e.code})
+                    reason = "llm_error"
                     if e.code.startswith("http_5"):  # quá tải tạm thời: thử lại nếu còn giờ
                         continue
                     break
@@ -225,7 +256,7 @@ class Explainer:
                         False,
                     )
                 out = polish(out, table)
-                res = self.guard.check(out, table)
+                res = self.guard.check(out, table, audience)
                 attempts.append(
                     {
                         "status": "ok" if res.ok else "rejected",
@@ -238,19 +269,22 @@ class Explainer:
                     if self.store:
                         self.store.put(key, model, out)
                     return self._done(
-                        out, res, "llm", t0, model=model, attempts=attempts, tokens=tokens
+                        out, res, "llm", t0, model=model, attempts=attempts, tokens=tokens, **meta
                     )
                 feedback = [str(v) for v in res.violations]
-        out = template(table)
-        res = self.guard.check(out, table)
+                reason = "rejected"
+        out = template(table, audience)
+        res = self.guard.check(out, table, audience)
         if not res.ok:  # câu mẫu luôn phải đạt (có test); phòng hờ: chỉ câu an toàn nhất
             out = {
                 "fit": "Điểm phù hợp dựa trên kỹ năng, kinh nghiệm và nội dung CV so với tin.",
                 "improve": "Xem bảng kỹ năng bên dưới để biết nên bổ sung gì.",
                 "mentions": [],
             }
-            res = self.guard.check(out, table)
-        return self._done(out, res, "template", t0, attempts=attempts, tokens=tokens)
+            res = self.guard.check(out, table, audience)
+        return self._done(
+            out, res, "template", t0, attempts=attempts, tokens=tokens, reason=reason, **meta
+        )
 
 
 def from_env(tax, *, api_key: str | None = None, store=None) -> Explainer:

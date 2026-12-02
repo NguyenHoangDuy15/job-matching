@@ -4,7 +4,9 @@
 # KHÔNG gửi đoạn trích CV: gói Gemini miễn phí được dùng nội dung gửi lên; giao diện đã hiện đoạn
 # trích CV cạnh câu giải thích.
 
-prompt_version: explain-v4 # đổi prompt / schema → đổi chuỗi này để không dùng lại cache cũ
+# Đổi prompt / schema → đổi chuỗi này để không dùng lại cache cũ. v5 (S7-D02): thêm bản cho
+# nhà tuyển dụng (audience hr), khóa cache có audience.
+prompt_version: explain-v5
 models: [gemini-3.5-flash-lite]
 budget_s: 4.0 # AC US-30: lần đầu ≤ 4 giây (gồm cả lượt gọi lại)
 min_retry_s: 1.5 # còn ít hơn số giây này thì không gọi lại, dùng câu mẫu

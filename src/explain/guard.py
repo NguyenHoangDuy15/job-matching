@@ -132,7 +132,7 @@ class Guard:
         except Exception:  # noqa: BLE001
             return slug
 
-    def check(self, out, table: EvidenceTable) -> GuardResult:
+    def check(self, out, table: EvidenceTable, audience: str = "seeker") -> GuardResult:
         viol: list[Violation] = []
         warn: list[Violation] = []
         # ---- 1. schema -------------------------------------------------------------------
@@ -259,6 +259,8 @@ class Guard:
             if re.search(rf"(?<!\w){re.escape(b)}(?!\w)", low):
                 viol.append(_v("banned_phrase", f"dùng cụm '{b}'"))
         viol += _years_claims(both, table)
+        if audience == "hr" and re.search(r"(?<!\w)bạn(?!\w)", low):
+            viol.append(_v("wrong_audience", "bản cho nhà tuyển dụng không được xưng 'bạn'"))
         for slug in _SLUG.findall(both):
             viol.append(_v("slug_in_text", f"viết mã '{slug}' thay vì tên kỹ năng"))
         allowed = table.numbers()

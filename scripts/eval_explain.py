@@ -195,10 +195,11 @@ def _version() -> str:
     return load_explain_config()["prompt_version"]
 
 
-def results_path(version: str | None = None) -> Path:
+def results_path(version: str | None = None, audience: str = "seeker") -> Path:
     from explain.explainer import load_explain_config
 
-    return OUT / f"results_{version or load_explain_config()['prompt_version']}.json"
+    tail = "" if audience == "seeker" else f"-{audience}"
+    return OUT / f"results_{version or load_explain_config()['prompt_version']}{tail}.json"
 
 
 def _explainer(store):
@@ -213,6 +214,7 @@ def _explainer(store):
 
 
 def cmd_run(args) -> int:
+    aud = args.audience
     data = json.loads(TABLES_JSON.read_text(encoding="utf-8"))
     store = FileStore(CACHE_JSON)
     ex, _ = _explainer(store)
@@ -222,19 +224,16 @@ def cmd_run(args) -> int:
     results, last = [], 0.0
     for i, p in enumerate(data["pairs"], 1):
         table = _table_from_json(p["table"])
-        live = all(
-            store.get(ex.prepare(table).digest(ex.cfg["prompt_version"]), m) is None
-            for m in ex.cfg["models"]
-        )
+        live = all(store.get(ex.key(table, aud), m) is None for m in ex.cfg["models"])
         if live:
             wait = last + CALL_INTERVAL_S - time.monotonic()
             if wait > 0:
                 time.sleep(wait)
-        e = ex.explain(table)
+        e = ex.explain(table, aud)
         if live:
             last = time.monotonic()
         final = ex.guard.check(
-            {"fit": e.fit, "improve": e.improve, "mentions": e.mentions}, ex.prepare(table)
+            {"fit": e.fit, "improve": e.improve, "mentions": e.mentions}, ex.prepare(table), aud
         )
         results.append(
             {
@@ -262,8 +261,8 @@ def cmd_run(args) -> int:
             f"lượt {len(e.attempts)}  bịa thô {fab_raw}  bịa cuối {len(final.fabricated)}"
         )
     run_no = 1
-    if results_path().exists():
-        prev = json.loads(results_path().read_text(encoding="utf-8"))
+    if results_path(audience=aud).exists():
+        prev = json.loads(results_path(audience=aud).read_text(encoding="utf-8"))
         run_no = len(prev.get("runs", [])) + 1
         runs = prev.get("runs", [])
     else:
@@ -283,7 +282,7 @@ def cmd_run(args) -> int:
             },
         }
     )
-    results_path().write_text(
+    results_path(audience=aud).write_text(
         json.dumps({"runs": runs}, ensure_ascii=False, indent=1), encoding="utf-8"
     )
     fin = sum(len(r["final_fabricated"]) for r in results)
@@ -430,7 +429,8 @@ def cmd_report(args) -> int:
     last = runs[-1]
     s2 = summarize(last["results"]) if len(runs) > 1 else None
     history = []
-    for f in sorted(OUT.glob("results_explain-v*.json"), key=lambda f: int(f.stem.split("-v")[1])):
+    files = [f for f in OUT.glob("results_explain-v*.json") if f.stem.split("-v")[1].isdigit()]
+    for f in sorted(files, key=lambda f: int(f.stem.split("-v")[1])):
         h = summarize(json.loads(f.read_text(encoding="utf-8"))["runs"][0]["results"])
         history.append((f.stem.removeprefix("results_"), h))
     REPORT_MD.write_text(
@@ -583,7 +583,10 @@ def main(argv: list[str] | None = None) -> int:
         ("control", cmd_control),
         ("report", cmd_report),
     ):
-        sub.add_parser(name).set_defaults(fn=fn)
+        sp = sub.add_parser(name)
+        sp.set_defaults(fn=fn)
+        if name == "run":
+            sp.add_argument("--audience", choices=("seeker", "hr"), default="seeker")
     args = ap.parse_args(argv)
     return args.fn(args)
 
