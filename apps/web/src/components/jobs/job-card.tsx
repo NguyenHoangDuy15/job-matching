@@ -27,7 +27,7 @@ export function JobCard({ job }: { job: JobItem }) {
         <h2 className="flex flex-wrap items-center gap-2 text-base font-semibold leading-snug">
           <Link
             href={`/viec-lam/${job.public_id}`}
-            className="break-words after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none after:focus-visible:ring-2 after:focus-visible:ring-ring"
+            className="min-w-0 wrap-anywhere after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none after:focus-visible:ring-2 after:focus-visible:ring-ring"
           >
             {job.title}
           </Link>
@@ -37,7 +37,7 @@ export function JobCard({ job }: { job: JobItem }) {
             </span>
           )}
         </h2>
-        <p className="text-sm text-muted-foreground">{meta.join(" · ")}</p>
+        <p className="wrap-break-word text-sm text-muted-foreground">{meta.join(" · ")}</p>
       </div>
 
       <div className="grid content-start gap-1 text-sm sm:text-right">
