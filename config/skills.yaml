@@ -294,6 +294,26 @@ skills:
      ambiguous: true, context: [figma, adobe xd, ui, ux, design, thiết kế, prototype, wireframe, photoshop], rule: {terms: [Sketch], forms: [Sketch]}}
   - {id: photoshop, name: Photoshop, level: 3, parent: ui_ux, kind: tool, aliases: [adobe photoshop]}
   - {id: illustrator, name: Illustrator, level: 3, parent: ui_ux, kind: tool, aliases: [adobe illustrator]}
+  # S7-D05: thiết kế đồ họa / dựng video (kho tin 02/12/2026: "thiết kế đồ họa" 86 tin, After Effects 44, Premiere 40, InDesign 35, CapCut 34, Canva 33)
+  - id: graphic_design
+    name: Thiết kế đồ họa
+    level: 2
+    parent: group_frontend_mobile
+    kind: hard
+    aliases: [graphic design, thiết kế đồ hoạ, designer đồ họa, designer đồ hoạ]
+    ambiguous: true  # hay là tên ngành học: "tốt nghiệp chuyên ngành Thiết kế đồ họa" (đọc tay 100 thẻ mới)
+    context: [kinh nghiệm, experience, photoshop, illustrator, adobe, figma, canva, phần mềm, software,
+              ấn phẩm, branding, nhận diện, poster, banner, sense, dự án, project]
+    rule:
+      terms: [thiết kế đồ họa, thiết kế đồ hoạ, graphic design]
+      veto: [ngành, chuyên ngành, tốt nghiệp, degree, bachelor, major, cử nhân, sinh viên]
+  - {id: indesign, name: InDesign, level: 3, parent: graphic_design, kind: tool, aliases: [adobe indesign]}
+  - {id: canva, name: Canva, level: 3, parent: graphic_design, kind: tool}
+  - {id: video_editing, name: Dựng video, level: 2, parent: group_frontend_mobile, kind: hard, aliases: [video editing, edit video, biên tập video, dựng phim]}
+  - {id: after_effects, name: After Effects, level: 3, parent: video_editing, kind: tool, aliases: [adobe after effects]}
+  - {id: premiere_pro, name: Premiere Pro, level: 3, parent: video_editing, kind: tool, aliases: [adobe premiere, premiere]}
+  - {id: capcut, name: CapCut, level: 3, parent: video_editing, kind: tool}
+  - {id: user_research, name: User Research, level: 3, parent: ui_ux, kind: hard, aliases: [nghiên cứu người dùng, ux research]}
 
   # ===================================================================== 4. Database & Storage
   - {id: group_database, name: Database & Storage, level: 1, category: 4}
@@ -325,7 +345,7 @@ skills:
   - {id: nosql, name: NoSQL, level: 2, parent: group_database, kind: hard, aliases: [no sql, no-sql]}
   - {id: rdbms, name: Relational Database, level: 2, parent: group_database, kind: hard, aliases: [rdbms, cơ sở dữ liệu quan hệ, relational databases, cơ sở dữ liệu, database]}
   - {id: database_design, name: Database Design, level: 2, parent: group_database, kind: hard, aliases: [thiết kế cơ sở dữ liệu, thiết kế database, data modeling, mô hình hóa dữ liệu, database modeling]}
-  - {id: query_optimization, name: Query Optimization, level: 2, parent: group_database, kind: hard, aliases: [tối ưu truy vấn, sql tuning, database tuning, tối ưu cơ sở dữ liệu]}
+  - {id: query_optimization, name: Query Optimization, level: 2, parent: group_database, kind: hard, aliases: [tối ưu truy vấn, sql tuning, database tuning, tối ưu cơ sở dữ liệu, tối ưu query, query tuning]}
   - {id: vector_db, name: Vector Database, level: 2, parent: group_database, kind: tool, aliases: [vector db, pgvector, milvus, pinecone, qdrant, weaviate, chromadb]}
   - {id: supabase, name: Supabase, level: 2, parent: group_database, kind: cloud}
   - {id: storage_systems, name: Storage (SAN/NAS), level: 2, parent: group_database, kind: hard, aliases: [nas, san/nas, ceph, storage system]}
@@ -356,7 +376,7 @@ skills:
   - {id: rag, name: RAG, level: 2, parent: group_data_ai, kind: hard, aliases: [retrieval-augmented generation, retrieval augmented generation]}
   - {id: prompt_engineering, name: Prompt Engineering, level: 2, parent: group_data_ai, kind: hard, aliases: [prompt engineer, prompting]}
   - {id: mlops, name: MLOps, level: 2, parent: group_data_ai, kind: hard, aliases: [ml ops]}
-  - {id: recommender, name: Recommender Systems, level: 2, parent: group_data_ai, kind: hard, aliases: [recommendation system, recommender system, hệ thống gợi ý]}
+  - {id: recommender, name: Recommender Systems, level: 2, parent: group_data_ai, kind: hard, aliases: [recommendation system, recommender system, hệ thống gợi ý, recommendation systems, recommender systems]}
   - {id: time_series, name: Time Series Analysis, level: 2, parent: group_data_ai, kind: hard, aliases: [time series, chuỗi thời gian, forecasting]}
   - {id: reinforcement_learning, name: Reinforcement Learning, level: 2, parent: group_data_ai, kind: hard, aliases: [học tăng cường]}
   - {id: ocr, name: OCR, level: 2, parent: group_data_ai, kind: hard, aliases: [nhận dạng ký tự quang học]}
@@ -482,6 +502,11 @@ skills:
   - {id: sre, name: SRE, level: 2, parent: group_devops_cloud, kind: hard, aliases: [site reliability engineering, site reliability]}
   - {id: linux, name: Linux, level: 2, parent: group_devops_cloud, kind: tool, aliases: [ubuntu, centos, redhat, red hat, rhel, debian, unix, hệ điều hành linux]}
   - {id: windows_server, name: Windows Server, level: 2, parent: group_devops_cloud, kind: tool, aliases: [windows server 2016, windows server 2019]}
+  - {id: mcsa, name: MCSA, level: 3, parent: windows_server, kind: tool}
+  - {id: mcse, name: MCSE, level: 3, parent: windows_server, kind: tool}
+  # S7-D05: "quản trị hệ thống" 22 tin, "system administration" 10, ITIL 20
+  - {id: system_admin, name: Quản trị hệ thống, level: 2, parent: group_devops_cloud, kind: hard, aliases: [system administration, system administrator, sysadmin]}
+  - {id: itil, name: ITIL, level: 2, parent: group_devops_cloud, kind: hard, aliases: [itil v4, itil foundation]}
   - {id: windows, name: Windows, level: 2, parent: group_devops_cloud, kind: tool, aliases: [hệ điều hành windows, windows os, windows 10, windows 11, macos, mac os]}
   - {id: hardware, name: Phần cứng máy tính, level: 2, parent: group_devops_cloud, kind: hard, aliases: [phần cứng, phần cứng máy tính, hardware, it helpdesk, helpdesk, it support]}
   - {id: active_directory, name: Active Directory, level: 2, parent: group_devops_cloud, kind: tool, aliases: [ad ds, ldap]}
@@ -521,9 +546,9 @@ skills:
   - {id: integration_testing, name: Integration Testing, level: 3, parent: software_testing, kind: hard, aliases: [integration test, kiểm thử tích hợp, e2e testing, end-to-end testing, e2e]}
   - {id: api_testing, name: API Testing, level: 3, parent: software_testing, kind: hard, aliases: [api test, kiểm thử api, test api]}
   - {id: performance_testing, name: Performance Testing, level: 3, parent: software_testing, kind: hard, aliases: [performance test, load testing, load test, stress test, stress testing, kiểm thử hiệu năng, kiểm thử tải]}
-  - {id: mobile_testing, name: Mobile Testing, level: 3, parent: software_testing, kind: hard, aliases: [mobile test, kiểm thử mobile, test mobile]}
+  - {id: mobile_testing, name: Mobile Testing, level: 3, parent: software_testing, kind: hard, aliases: [mobile test, kiểm thử mobile, test mobile, kiểm thử ứng dụng di động, mobile app testing, kiểm thử mobile app, test mobile app]}
   - {id: uat, name: UAT, level: 3, parent: software_testing, kind: hard, aliases: [user acceptance testing, user acceptance test, kiểm thử chấp nhận người dùng, nghiệm thu uat, kiểm thử uat]}
-  - {id: test_case, name: Test Case Design, level: 3, parent: software_testing, kind: hard, aliases: [test case, test cases, testcase, viết test case, viết testcase, test plan, test plans, test scenario, test scenarios, kế hoạch kiểm thử, lập kế hoạch kiểm thử, lập kế hoạch test]}
+  - {id: test_case, name: Test Case Design, level: 3, parent: software_testing, kind: hard, aliases: [test case, test cases, testcase, viết test case, viết testcase, test plan, test plans, test scenario, test scenarios, kế hoạch kiểm thử, lập kế hoạch kiểm thử, lập kế hoạch test, kịch bản kiểm thử, tài liệu kiểm thử]}
   - {id: selenium, name: Selenium, level: 3, parent: software_testing, kind: tool, aliases: [selenium webdriver]}
   - {id: cypress, name: Cypress, level: 3, parent: software_testing, kind: tool}
   - {id: playwright, name: Playwright, level: 3, parent: software_testing, kind: tool}
@@ -550,15 +575,16 @@ skills:
   - {id: cryptography, name: Cryptography, level: 3, parent: security, kind: hard, aliases: [mã hóa, encryption, pki, ssl/tls, tls/ssl, ssl, tls]}
   - {id: iam_sso, name: IAM & SSO, level: 3, parent: security, kind: hard, aliases: [identity and access management, single sign-on, sso, mfa, 2fa]}
   - {id: agile, name: Agile, level: 2, parent: group_qa_security_process, kind: hard, aliases: [agile methodologies, agile methodology, phương pháp agile]}
+  - {id: sdlc, name: SDLC, level: 2, parent: group_qa_security_process, kind: hard, aliases: [software development life cycle, software development lifecycle, vòng đời phát triển phần mềm]}
   - {id: scrum, name: Scrum, level: 3, parent: agile, kind: hard, aliases: [scrum master, sprint planning, psm]}
   - {id: kanban, name: Kanban, level: 3, parent: agile, kind: hard}
   - {id: waterfall, name: Waterfall, level: 2, parent: group_qa_security_process, kind: hard, aliases: [mô hình thác nước, v-model]}
-  - {id: cmmi, name: CMMI, level: 2, parent: group_qa_security_process, kind: hard, aliases: [iso 9001, itil]}
+  - {id: cmmi, name: CMMI, level: 2, parent: group_qa_security_process, kind: hard, aliases: [iso 9001]}
   - {id: jira, name: Jira, level: 2, parent: group_qa_security_process, kind: tool, aliases: [atlassian jira]}
   - {id: confluence, name: Confluence, level: 2, parent: group_qa_security_process, kind: tool}
   - {id: trello, name: Trello, level: 2, parent: group_qa_security_process, kind: tool, aliases: [asana, clickup, monday.com, redmine, notion]}
   - {id: uml, name: UML, level: 2, parent: group_qa_security_process, kind: hard, aliases: [use case diagram, sequence diagram, class diagram, activity diagram, sơ đồ uml, draw.io, visio, bpmn, miro]}
-  - {id: business_analysis, name: Phân tích nghiệp vụ, level: 2, parent: group_qa_security_process, kind: hard, aliases: [business analysis, phân tích yêu cầu, requirement analysis, requirements analysis, requirement gathering, thu thập yêu cầu, brd, srs, phân tích hệ thống]}
+  - {id: business_analysis, name: Phân tích nghiệp vụ, level: 2, parent: group_qa_security_process, kind: hard, aliases: [business analysis, phân tích yêu cầu, requirement analysis, requirements analysis, requirement gathering, thu thập yêu cầu, brd, srs, phân tích hệ thống, business analyst]}
   - {id: user_story, name: User Story, level: 3, parent: business_analysis, kind: hard, aliases: [user stories, viết user story, use case, use cases, acceptance criteria]}
   - {id: product_management, name: Quản lý sản phẩm, level: 2, parent: group_qa_security_process, kind: hard, aliases: [product management, product owner, product roadmap, xây dựng roadmap sản phẩm, roadmap sản phẩm, product backlog, backlog grooming, backlog refinement]}
   - {id: project_management, name: Quản lý dự án, level: 2, parent: group_qa_security_process, kind: hard, aliases: [project management, quản trị dự án, quản lý dự án phần mềm, lập kế hoạch dự án, theo dõi tiến độ dự án, pmp]}
@@ -567,8 +593,36 @@ skills:
   - {id: fintech, name: Fintech, level: 2, parent: group_qa_security_process, kind: domain, aliases: [banking domain, nghiệp vụ ngân hàng, core banking, payment gateway, cổng thanh toán, e-wallet, ví điện tử]}
   - {id: ecommerce, name: E-commerce, level: 2, parent: group_qa_security_process, kind: domain, aliases: [ecommerce, thương mại điện tử, e commerce]}
   - {id: saas, name: SaaS, level: 2, parent: group_qa_security_process, kind: domain, aliases: [software as a service, nền tảng saas, multi-tenant, multi tenant, multi-tenancy]}
+  # S7-D05: kinh doanh / marketing (kho tin 02/12/2026: marketing 115 tin, sales 66, "bán hàng" 63, business development 12)
+  - id: marketing
+    name: Marketing
+    level: 2
+    parent: group_qa_security_process
+    kind: domain
+    aliases: [digital marketing, kỹ năng marketing, kinh nghiệm marketing]
+    ambiguous: true  # S7-D05: "Marketing" hay là tên ngành học ("tốt nghiệp chuyên ngành ... Marketing")
+    context: [kinh nghiệm, experience, chiến dịch, campaign, digital, content, seo, ads, quảng cáo,
+              thương hiệu, brand, social, facebook, tiktok, kế hoạch, plan, strategy, chiến lược]
+    rule:
+      terms: [marketing]
+      veto: [ngành, chuyên ngành, tốt nghiệp, degree, bachelor, major, cử nhân, khoa]
+  - id: sales
+    name: Kỹ năng bán hàng
+    level: 2
+    parent: group_qa_security_process
+    kind: soft
+    # không có "bán hàng" / "sales" trần: trùng "trang / phần mềm bán hàng" trong tin IT
+    aliases: [kinh nghiệm bán hàng, kỹ năng sales, kinh nghiệm sales, sales skills, sales experience]
+    ambiguous: true  # "sẽ được đào tạo kỹ năng bán hàng" là quyền lợi, không phải yêu cầu
+    context: [kinh nghiệm, experience, năm, years, b2b, khách hàng, chốt, tư vấn, it]
+    rule:
+      terms: [kỹ năng bán hàng, kinh nghiệm bán hàng, kỹ năng sales, kinh nghiệm sales, sales skills, sales experience]
+      veto: [đào tạo, được đào tạo, học hỏi, training, trained]
+  - {id: b2b_sales, name: B2B Sales, level: 3, parent: sales, kind: soft, aliases: [bán hàng b2b, kinh doanh b2b]}
+  - {id: business_development, name: Business Development, level: 2, parent: group_qa_security_process, kind: soft, aliases: [biz dev]}
+  - {id: strategic_thinking, name: Tư duy chiến lược, level: 2, parent: group_qa_security_process, kind: soft, aliases: [strategic thinking]}
   - {id: code_review, name: Code Review, level: 2, parent: group_qa_security_process, kind: hard, aliases: [review code, clean code, code reviews, peer code review, peer code reviews]}
-  - {id: technical_writing, name: Technical Documentation, level: 2, parent: group_qa_security_process, kind: hard, aliases: [viết tài liệu kỹ thuật, soạn tài liệu kỹ thuật, viết tài liệu, technical writing, technical documentation]}
+  - {id: technical_writing, name: Technical Documentation, level: 2, parent: group_qa_security_process, kind: hard, aliases: [viết tài liệu kỹ thuật, soạn tài liệu kỹ thuật, viết tài liệu, technical writing, technical documentation, xây dựng tài liệu kỹ thuật, xây dựng tài liệu kĩ thuật, viết tài liệu kĩ thuật]}
   - {id: office_skills, name: Tin học văn phòng, level: 2, parent: group_qa_security_process, kind: tool, aliases: [microsoft office, ms office, office 365, microsoft 365, powerpoint, google workspace, phần mềm văn phòng, thành thạo tin học văn phòng]}
   # Kỹ năng mềm và ngoại ngữ
   - {id: english, name: Tiếng Anh, level: 2, parent: group_qa_security_process, kind: soft, aliases: [english, tiếng anh giao tiếp, tiếng anh chuyên ngành, toeic, ielts, business english, tiếng anh cơ bản]}
@@ -576,18 +630,18 @@ skills:
   - {id: korean, name: Tiếng Hàn, level: 2, parent: group_qa_security_process, kind: soft, aliases: [korean, topik]}
   - {id: chinese, name: Tiếng Trung, level: 2, parent: group_qa_security_process, kind: soft, aliases: [chinese, hsk, mandarin]}
   - {id: communication, name: Giao tiếp, level: 2, parent: group_qa_security_process, kind: soft, aliases: [kỹ năng giao tiếp, communication, communication skills, giao tiếp tốt]}
-  - {id: teamwork, name: Làm việc nhóm, level: 2, parent: group_qa_security_process, kind: soft, aliases: [teamwork, kỹ năng làm việc nhóm, team work, team player]}
+  - {id: teamwork, name: Làm việc nhóm, level: 2, parent: group_qa_security_process, kind: soft, aliases: [teamwork, kỹ năng làm việc nhóm, team work, team player, làm việc theo nhóm, tinh thần đồng đội, tinh thần làm việc nhóm, part of a team, work in a team, working in a team]}
   - {id: problem_solving, name: Giải quyết vấn đề, level: 2, parent: group_qa_security_process, kind: soft, aliases: [problem solving, problem-solving, kỹ năng giải quyết vấn đề]}
   - {id: logical_thinking, name: Tư duy logic, level: 2, parent: group_qa_security_process, kind: soft, aliases: [logical thinking, tư duy phân tích, analytical thinking, analytical skills, kỹ năng phân tích, critical thinking, tư duy phản biện]}
-  - {id: self_learning, name: Tự học, level: 2, parent: group_qa_security_process, kind: soft, aliases: [self-learning, khả năng tự học, tinh thần tự học, self-motivated]}
-  - {id: time_management, name: Quản lý thời gian, level: 2, parent: group_qa_security_process, kind: soft, aliases: [time management, kỹ năng quản lý thời gian, lập kế hoạch, kỹ năng lập kế hoạch]}
-  - {id: leadership, name: Lãnh đạo, level: 2, parent: group_qa_security_process, kind: soft, aliases: [leadership, kỹ năng lãnh đạo, team lead, quản lý đội nhóm, quản lý nhóm, people management]}
-  - {id: presentation, name: Thuyết trình, level: 2, parent: group_qa_security_process, kind: soft, aliases: [presentation skills, kỹ năng thuyết trình, presentation]}
-  - {id: mentoring, name: Mentoring, level: 2, parent: group_qa_security_process, kind: soft, aliases: [coaching, đào tạo nội bộ, hướng dẫn junior]}
+  - {id: self_learning, name: Tự học, level: 2, parent: group_qa_security_process, kind: soft, aliases: [self-learning, khả năng tự học, tinh thần tự học, self-motivated, chủ động học hỏi, tự tìm hiểu, self-learn, self learning, learn new technologies, học hỏi công nghệ mới]}
+  - {id: time_management, name: Quản lý thời gian, level: 2, parent: group_qa_security_process, kind: soft, aliases: [time management, kỹ năng quản lý thời gian, lập kế hoạch, kỹ năng lập kế hoạch, manage time, time-management]}
+  - {id: leadership, name: Lãnh đạo, level: 2, parent: group_qa_security_process, kind: soft, aliases: [leadership, kỹ năng lãnh đạo, team lead, quản lý đội nhóm, quản lý nhóm, people management, trưởng nhóm, lead a team, lead the team]}
+  - {id: presentation, name: Thuyết trình, level: 2, parent: group_qa_security_process, kind: soft, aliases: [presentation skills, kỹ năng thuyết trình, presentation, kỹ năng trình bày, khả năng trình bày]}
+  - {id: mentoring, name: Mentoring, level: 2, parent: group_qa_security_process, kind: soft, aliases: [coaching, đào tạo nội bộ, hướng dẫn junior, mentor, mentoring, kèm cặp, hướng dẫn thành viên mới]}
   - {id: negotiation, name: Đàm phán, level: 2, parent: group_qa_security_process, kind: soft, aliases: [kỹ năng đàm phán, negotiation, thuyết phục, kỹ năng thuyết phục]}
-  - {id: stakeholder_management, name: Stakeholder Management, level: 2, parent: group_qa_security_process, kind: soft, aliases: [quản lý các bên liên quan, làm việc với khách hàng, customer communication]}
+  - {id: stakeholder_management, name: Stakeholder Management, level: 2, parent: group_qa_security_process, kind: soft, aliases: [quản lý các bên liên quan, làm việc với khách hàng, customer communication, stakeholder management, influence stakeholders, manage stakeholders, managing stakeholders, làm việc với các bên liên quan]}
   - {id: attention_to_detail, name: "Cẩn thận, chi tiết", level: 2, parent: group_qa_security_process, kind: soft, aliases: [attention to detail, tỉ mỉ, cẩn thận, detail-oriented]}
-  - {id: adaptability, name: Thích nghi, level: 2, parent: group_qa_security_process, kind: soft, aliases: [adaptability, khả năng thích nghi, chịu áp lực, làm việc dưới áp lực, chịu được áp lực]}
+  - {id: adaptability, name: Thích nghi, level: 2, parent: group_qa_security_process, kind: soft, aliases: [adaptability, khả năng thích nghi, chịu áp lực, làm việc dưới áp lực, chịu được áp lực, thích nghi nhanh, adapt quickly, khả năng thích ứng, thích ứng nhanh]}
 
 # Cụm KHÔNG phải kỹ năng nhưng chứa một alias: bộ khớp lấy cụm dài nhất nên cụm chặn nuốt alias
 # bên trong rồi bị bỏ. "Khoa học máy tính" (tên ngành, 95/1833 tin VietJobs) chứa "học máy".
