@@ -161,6 +161,17 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     a: "CV chỉ liệt kê tên kỹ năng (ví dụ ở mục Kỹ năng) mà không có câu nào trong Kinh nghiệm / Dự án cho thấy bạn đã dùng nó. Thêm một câu mô tả việc bạn đã làm với kỹ năng đó, hoặc xác nhận lại ở Hồ sơ CV.",
   },
   {
+    q: "Đoạn giải thích AI viết dựa trên gì? Có gửi CV cho AI không?",
+    a: (
+      <>
+        Đoạn &quot;Vì sao việc này hợp với bạn&quot; được viết chỉ từ bảng kỹ năng của kết quả: tên kỹ năng tin yêu cầu,
+        CV có bằng chứng / chỉ liệt kê / chưa thể hiện, số năm kinh nghiệm và điểm. Không gửi file CV hay câu trích trong
+        CV cho AI. Trước khi hiện, hệ thống kiểm tra mọi kỹ năng được nhắc đều có trong bảng; câu không đạt bị thay bằng
+        bản tóm tắt tự động. Thấy sai, bấm &quot;Giải thích này sai&quot; để nhóm sửa.
+      </>
+    ),
+  },
+  {
     q: "Tin tuyển dụng lấy từ đâu?",
     a: "Hệ thống thu thập tin IT từ các trang tuyển dụng công khai, gộp tin trùng, và luôn giữ link tới tin gốc. Bạn ứng tuyển ở trang gốc của tin.",
   },

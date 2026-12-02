@@ -3,6 +3,7 @@
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useId, useRef, useState } from "react";
+import { AiExplanation } from "@/components/explain/ai-explanation";
 import { SaveJobButton } from "@/components/jobs/save-job-button";
 import { useDismiss } from "@/components/match/use-dismiss";
 import { buttonVariants } from "@/components/ui/button";
@@ -35,12 +36,15 @@ export function MatchCard({
   sample,
   saved,
   cvId,
+  requestId,
 }: {
   result: MatchResult;
   sample: boolean;
   saved: boolean;
   /** CV đang chấm, để "Chấm chi tiết" mở Chấm độ khớp với đúng CV này (S5-H06). */
   cvId: string;
+  /** Lượt chấm đã lưu (MatchResponse.request_id): nút "Vì sao hợp?" gọi giải thích AI (S7-D03). */
+  requestId?: number | null;
 }) {
   const mode = r.work_mode !== "unknown" && r.work_mode in WORK_MODE_LABEL ? WORK_MODE_LABEL[r.work_mode as WorkMode] : null;
   const meta = [r.company, r.provinces.join(", ") || null, mode].filter(Boolean);
@@ -135,6 +139,7 @@ export function MatchCard({
       </div>
 
       <p className="text-xs text-muted-foreground sm:col-start-2 lg:col-span-2">{r.explanation}</p>
+      <AiExplanation requestId={requestId} rank={r.rank} sample={sample} className="sm:col-start-2 lg:col-span-2" />
     </article>
   );
 }

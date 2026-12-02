@@ -9,6 +9,7 @@ import {
   MinusCircle,
 } from "lucide-react";
 import Link from "next/link";
+import { AiExplanation } from "@/components/explain/ai-explanation";
 import { HrCandidateReview } from "@/components/hr/hr-candidate-review";
 import { HrCvKeepToggle } from "@/components/hr/hr-cv-keep-toggle";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -107,6 +108,7 @@ export function HrCandidateDetail({
                 {ranking.explanation && (
                   <p className="text-xs text-muted-foreground">{ranking.explanation}</p>
                 )}
+                <AiExplanation requestId={ranking.request_id} rank={ranking.rank} auto />
               </>
             ) : (
               <p className="text-sm text-muted-foreground">
