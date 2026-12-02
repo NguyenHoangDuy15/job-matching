@@ -1,0 +1,72 @@
+# S7-D04 · Hiệu năng Top N với 20 người dùng đồng thời
+
+Đo 02/12/2026 · EN-07 (#428) · Issue #579 · Script: `scripts/perf_match.py --users 20`
+
+**Kết quả:** AC "20 người đồng thời, p95 Top N ≤ 3 giây" **đạt ở 0,5 CPU** (p95 0,9 giây) và
+**không đạt ở 0,1 CPU** (p95 54 giây). Render đang chạy gói Free 0,1 CPU → cần gói ≥ 0,5 CPU
+(Starter) để đạt AC trên production. Kiểm thử tải k6 trên Render thật chạy sau khi có tài khoản thử
+và gói máy chủ được chốt (`tests/load/topn.js`).
+
+## 1. Cách đo
+
+- Endpoint thật `POST /match/jobs` (FastAPI, `api.match`), chạy trong Docker giới hạn đúng như Render:
+  `--cpus 0.1 --memory 512m` (Free) và `--cpus 0.5 --memory 512m` (Starter).
+- Kho tin thật qua role `matcher_ro`: 1.564 tin thật, nhân lên 1.600 (kho hiện có 1.586 tin mở).
+- **20 người, mỗi người một CV riêng**: 20 CV ẩn danh của lô QA S6-D06 (`data/qa/cv_batch_50`).
+  Lượt đầu của mỗi người vector hóa CV thật bằng Workers AI.
+- Hành vi người dùng: vào dần trong 10 giây, gọi Top N liên tục với N 5/10/20/50 và bộ lọc tỉnh /
+  hình thức làm việc thay đổi, **nghỉ 3–8 giây** giữa hai lần (đọc kết quả); chạy 120 giây.
+- Supabase (PostgREST, JWT người dùng) là bản giả có độ trễ đo thật: 80 ms mỗi RPC, 60 ms mỗi lần mở
+  kết nối HTTPS (Render và Supabase cùng Singapore). Kiểm tin còn mở bằng SQL thật.
+- Không ghi DB production.
+
+## 2. Kết quả
+
+| 20 người · 120 giây | **0,5 CPU** | 0,1 CPU (gói Free hiện tại) |
+|---|---|---|
+| Số lượt / thông lượng | 408 lượt · 3,2 lượt/giây | 70 lượt · 0,53 lượt/giây |
+| **p95 tất cả lượt (AC ≤ 3 000 ms)** | **897 ms · ĐẠT** | **53 995 ms · không đạt** |
+| p50 tất cả | 270 ms | 28 848 ms |
+| Lượt đầu (vector hóa CV): p50 / p95 | 1 008 / 1 435 ms | 49 051 / 56 801 ms |
+| Lượt sau: p50 / p95 | 267 / 614 ms | 21 552 / 41 100 ms |
+| Sau khi đủ 20 người: p95 | 374 ms | 41 100 ms |
+| CPU mỗi lượt (gồm lượt đầu) | 45 ms | 177 ms |
+| RAM đỉnh | 310 MB / 512 MB | 315 MB / 512 MB |
+| Dựng kho tin trong RAM | 78 s | **236 s** |
+
+Thời gian từng bước, 0,5 CPU (p50 / p95, ms): vector hóa CV 303 / 752 (chỉ lượt đầu) · đọc CV 86 / 93 ·
+ghi lịch sử 87 / 95 · kiểm tin còn mở 59 / 152 · xếp hạng 13 / 178.
+
+**Vì sao 0,1 CPU không thể đạt:** 20 người nghỉ trung bình 5,5 giây thì để p95 ≤ 3 giây máy phải xử
+lý khoảng 2,4 lượt/giây, tức mỗi lượt chỉ được ≤ 42 ms CPU trên 0,1 CPU. Đo được 177 ms (CPU bị hạn
+mức nên còn tốn hơn ở 0,5 CPU): phải giảm khoảng 4 lần, không phải việc tối ưu nhỏ. Máy quá tải thì
+hàng đợi dài ra, mọi lượt cùng chậm (p50 29 giây).
+
+## 3. Đã làm trong task
+
+| # | Vấn đề (số đo) | Sửa | Tác dụng |
+|---|---|---|---|
+| 1 | **Kho tin dựng lại mỗi giờ dù dữ liệu không đổi**: 236 s CPU trên 0,1 CPU, giành CPU với request thật; tin chỉ đổi sau crawl hằng ngày hoặc khi HR đăng tin | `RefreshingIndex(fingerprint=…)`: mỗi giờ chỉ chạy một truy vấn "dấu vân tay" (số tin mở, `max(updated_at)`, số thẻ + `max(labeled_at)`, đoạn vector mới nhất, tuần thống kê) — 90 ms; không đổi thì bỏ qua, quá 24 giờ vẫn dựng lại cho chắc; `/health` có `refresh_skipped` | Khoảng 23/24 lượt mỗi ngày không dựng lại: bớt gần 1,5 giờ CPU-hạn-mức mỗi ngày trên 0,1 CPU |
+| 2 | Không đo được kịch bản 20 người | `perf_match.py --users N --duration --ramp --think-min/max --cv-dir`: mỗi người một CV, có thời gian nghỉ, in CPU mỗi lượt | Số liệu ở mục 2 |
+| 3 | Chưa có kiểm thử tải trên máy chủ thật | `tests/load/topn.js` (k6: 20 người vào dần, giữ 3 phút, ngưỡng `p(95)<3000`, in Server-Timing từng bước) + `scripts/load_tokens.py` (lấy JWT + CV cho tài khoản thử, dọn lượt chấm sau khi đo) | Chạy được ngay khi có tài khoản thử |
+
+**Warm-up instance:** API đã nạp sẵn mô hình, kho tin, kết nối DB và phần giải thích lúc khởi động,
+và `/health` tự kích hoạt dựng lại kho khi cũ. Vấn đề còn lại là **máy ngủ**: Render Free ngủ sau 15
+phút không có request, mà workflow giữ ấm `cv-api-keepwarm` (lịch 10 phút) chỉ được GitHub chạy **12
+lượt trong 5 ngày** (lẽ ra ~720). Ngày 02/12 gọi thử: máy thức sau 32 giây, kho tin sẵn sàng thêm 41
+giây → người dùng đầu tiên sau mỗi lần ngủ chờ hơn 1 phút. Sửa: dùng pinger ngoài (mục 4). Gói
+Starter không ngủ nên vấn đề này hết luôn khi nâng gói.
+
+## 4. Việc cần làm
+
+1. **Chốt gói máy chủ API: Render Starter (0,5 CPU)** trong tuần demo. Đây là điều kiện để đạt AC;
+   gói Free không đạt dù tối ưu code.
+2. **Giữ ấm khi còn gói Free:** đăng ký UptimeRobot (miễn phí), monitor HTTP(s)
+   `https://jobmatch-cv-api.onrender.com/health`, chu kỳ 5 phút, bật cảnh báo email — cũng là phần
+   "giám sát uptime có cảnh báo" của EN-07 (Tùng).
+3. **k6 trên Render cùng Tùng** (ghi production, cần duyệt):
+   - Tùng tạo 20 tài khoản người tìm việc thử, mỗi tài khoản tải 1 CV từ `data/qa/cv_batch_50`,
+     ghi `email,password` vào `data/load/accounts.csv` (gitignored).
+   - `uv run python scripts/load_tokens.py tokens` → `data/load/users.json`.
+   - `k6 run -e API_URL=https://jobmatch-cv-api.onrender.com -e USERS_FILE=data/load/users.json tests/load/topn.js`
+   - `uv run python scripts/load_tokens.py cleanup --since "<giờ bắt đầu>" --yes` để xóa lượt chấm thử.

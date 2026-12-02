@@ -11,6 +11,12 @@ mỗi lần mở kết nối HTTPS mới (máy dev → Supabase Singapore: RTT 4
 Kịch bản: "lần đầu" (CV chưa có vector, phải gọi model) và "lần sau" (đã lưu), N = 5/10/20/50,
 có / không bộ lọc, tuần tự và --concurrency người gọi cùng lúc. In p50/p95/max tổng và từng bước
 (header Server-Timing của API). Không ghi DB.
+
+S7-D04 (EN-07 "20 người dùng đồng thời: p95 Top N ≤ 3 giây"): --users 20 --duration 120 thay cho
+các kịch bản trên. Mỗi người một CV riêng (--cv-json, hồ sơ dump từ --cv-dir), vào dần trong
+--ramp giây, gọi Top N liên tục với N / bộ lọc đổi, nghỉ --think-min..--think-max giây giữa hai
+lần (đọc kết quả). Lượt đầu của mỗi người vector hóa CV thật (Workers AI). In thêm thời gian CPU
+trung bình mỗi lượt (đo bằng process_time) để suy ra máy chịu được bao nhiêu lượt / giây.
 """
 
 import argparse
@@ -147,6 +153,79 @@ def parse_server_timing(header: str) -> dict[str, float]:
     return out
 
 
+def run_users(args, cvs, call, variants, rss_mb) -> int:
+    """S7-D04: --users người, mỗi người một CV, gọi liên tục có thời gian nghỉ."""
+    import random
+
+    ids = list(cvs)
+    if len(ids) < args.users:
+        print(f"chỉ có {len(ids)} CV cho {args.users} người: một số người dùng chung CV")
+    lock = threading.Lock()
+    rows: list[dict] = []
+    t_start = time.perf_counter()
+    deadline = t_start + args.duration
+    cpu0 = time.process_time()
+
+    def user(k: int):
+        rnd = random.Random(k)
+        time.sleep(args.ramp * k / max(1, args.users))
+        cv_id, n = ids[k % len(ids)], 0
+        while time.perf_counter() < deadline:
+            top_n, flt = variants[(k + n) % len(variants)]
+            at = time.perf_counter() - t_start
+            ms, timing = call(cv_id, top_n, flt)
+            with lock:
+                rows.append({"user": k, "first": n == 0, "at": at, "ms": ms, "timing": timing})
+            n += 1
+            time.sleep(rnd.uniform(args.think_min, args.think_max))
+
+    threads = [threading.Thread(target=user, args=(k,)) for k in range(args.users)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    wall = time.perf_counter() - t_start
+    cpu = time.process_time() - cpu0
+
+    def line(name, vals):
+        if not vals:
+            return None
+        out = {"n": len(vals), "p50": statistics.median(vals), "p95": pct(vals, 0.95),
+               "max": max(vals)}  # fmt: skip
+        print(f"{name:22} n={out['n']:4} · p50 {out['p50']:6.0f} ms · p95 {out['p95']:6.0f} ms"
+              f" · max {out['max']:6.0f} ms")  # fmt: skip
+        return out
+
+    print(f"\n{args.users} người · {args.duration:.0f} s · nghỉ {args.think_min:g}–"
+          f"{args.think_max:g} s · {len(rows)} lượt · {len(rows) / wall:.2f} lượt/s")  # fmt: skip
+    summary = {
+        "tất cả": line("tất cả", [r["ms"] for r in rows]),
+        "lượt đầu (vector CV)": line("lượt đầu (vector CV)", [r["ms"] for r in rows if r["first"]]),
+        "lượt sau": line("lượt sau", [r["ms"] for r in rows if not r["first"]]),
+        "sau khi đủ người": line("sau khi đủ người",
+                                 [r["ms"] for r in rows if r["at"] > args.ramp + 5]),
+    }  # fmt: skip
+    steps: dict[str, list] = {}
+    for r in rows:
+        for k, v in r["timing"].items():
+            steps.setdefault(k, []).append(v)
+    for step, v in sorted(steps.items(), key=lambda kv: -statistics.median(kv[1])):
+        print(f"    {step:16} p50 {statistics.median(v):6.0f} · p95 {pct(v, 0.95):6.0f} ms")
+    cpu_ms = cpu * 1000 / max(1, len(rows))
+    print(f"CPU của tiến trình: {cpu:.1f} s cho {len(rows)} lượt = {cpu_ms:.0f} ms CPU / lượt "
+          f"(gồm lượt đầu) · RAM đỉnh {rss_mb():.0f} MB")  # fmt: skip
+    worst = summary["tất cả"]["p95"]
+    print(f"\nAC p95 ≤ 3000 ms: {'ĐẠT' if worst <= 3000 else 'CHƯA ĐẠT'} (p95 {worst:.0f} ms)")
+    if args.json:
+        out = {"args": {k: str(v) for k, v in vars(args).items()}, "summary": summary,
+               "steps": {k: {"p50": statistics.median(v), "p95": pct(v, 0.95)}
+                         for k, v in steps.items()},
+               "cpu_ms_per_request": cpu_ms, "requests": len(rows), "wall_s": wall,
+               "rss_mb": rss_mb()}  # fmt: skip
+        args.json.write_text(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
 def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -164,6 +243,12 @@ def main(argv=None) -> int:
         help="hồ sơ CV đã đọc sẵn (không nạp Presidio/spaCy: đo API so khớp chạy riêng)",
     )
     p.add_argument("--dump-cvs", type=Path, help="đọc 5 CV mẫu, ghi hồ sơ ra file rồi thoát")
+    p.add_argument("--cv-dir", type=Path, help="thư mục CV (vd. data/qa/cv_batch_50) thay 5 CV mẫu")
+    p.add_argument("--users", type=int, default=0, help="S7-D04: số người dùng đồng thời")
+    p.add_argument("--duration", type=float, default=120, help="giây chạy kịch bản --users")
+    p.add_argument("--ramp", type=float, default=10, help="giây để đủ --users người vào")
+    p.add_argument("--think-min", type=float, default=3)
+    p.add_argument("--think-max", type=float, default=8)
     args = p.parse_args(argv)
 
     load_env_file()
@@ -193,8 +278,18 @@ def main(argv=None) -> int:
         cvs = json.loads(args.cv_json.read_text(encoding="utf-8"))
     else:
         cvs = {}
-        for i, name in enumerate(CV_FILES[: args.cvs], start=1):
-            parsed = parse_cv((SAMPLES / name).read_bytes(), filename=name, as_of=date.today())
+        if args.cv_dir is None:
+            files = [SAMPLES / n for n in CV_FILES]
+        else:
+            files = sorted(f for f in args.cv_dir.iterdir() if f.suffix in (".pdf", ".docx"))
+        i = 0
+        for path in files:
+            if len(cvs) >= args.cvs:
+                break
+            parsed = parse_cv(path.read_bytes(), filename=path.name, as_of=date.today())
+            if parsed["status"] != "parsed":
+                continue  # file lỗi cố ý của lô QA (scan, mật khẩu, hỏng)
+            i += 1
             prof = parsed["profile"]
             cv_id = f"00000000-0000-0000-0000-{i:012d}"
             cvs[cv_id] = {
@@ -275,6 +370,8 @@ def main(argv=None) -> int:
         for k, v in timing.items():
             steps[kind].setdefault(k, []).append(v)
 
+    if args.users:
+        return run_users(args, cvs, call, variants, rss_mb)
     for cv_id in cvs:  # lần đầu: CV chưa có vector
         record("lần đầu", *call(cv_id, 10, {}))
     for _ in range(args.repeat):

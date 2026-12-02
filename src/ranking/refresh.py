@@ -23,17 +23,29 @@ def safe_error(exc: BaseException) -> str:
 
 class RefreshingIndex(Generic[T]):
     """Dựng lại khi quá `refresh_seconds`; request luôn dùng bản đang có (đổi con trỏ khi bản
-    mới xong), không chờ dựng lại; dựng lỗi thì giữ bản cũ, lần get sau thử lại."""
+    mới xong), không chờ dựng lại; dựng lỗi thì giữ bản cũ, lần get sau thử lại.
+
+    `fingerprint` (S7-D04): hàm rẻ trả "dấu vân tay" dữ liệu nguồn (vd. số tin mở + lần sửa mới
+    nhất). Đến hạn mà dấu vân tay không đổi thì KHÔNG dựng lại, chỉ hẹn lần kiểm sau: dựng kho
+    tin tốn ~40 giây CPU trên 0,1 CPU, giành CPU với request thật, trong khi tin chỉ đổi sau lượt
+    crawl hằng ngày hoặc khi HR đăng tin. Quá `max_age_seconds` thì vẫn dựng lại cho chắc."""
 
     def __init__(
         self,
         build: Callable[[], T],
         refresh_seconds: int,
         clock: Callable[[], float] = time.monotonic,
+        fingerprint: Callable[[], object] | None = None,
+        max_age_seconds: int = 24 * 3600,
     ):
         self._build = build
         self._every = refresh_seconds
         self._clock = clock
+        self._fingerprint = fingerprint
+        self._max_age = max_age_seconds
+        self._fp: object = None
+        self._built_at = 0.0
+        self.skipped = 0  # số lần đến hạn nhưng dữ liệu không đổi (cho /health)
         self._lock = threading.Lock()
         self._index: T | None = None
         self._at = 0.0
@@ -44,7 +56,9 @@ class RefreshingIndex(Generic[T]):
         if self._index is None:
             with self._lock:
                 if self._index is None:
+                    fp = self._safe_fingerprint()
                     self._index, self._at = self._build(), self._clock()
+                    self._fp, self._built_at = fp, self._at
             return self._index
         if self._clock() - self._at >= self._every:
             self._refresh_in_background()
@@ -56,6 +70,16 @@ class RefreshingIndex(Generic[T]):
         if self._index is None or self._clock() - self._at >= self._every:
             self._refresh_in_background()
         return self._index
+
+    def _safe_fingerprint(self) -> object:
+        """Lỗi khi lấy dấu vân tay → None (coi như đã đổi, dựng lại như cũ)."""
+        if self._fingerprint is None:
+            return None
+        try:
+            return self._fingerprint()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("lấy dấu vân tay kho tin lỗi: %s", safe_error(exc))
+            return None
 
     @property
     def ready(self) -> bool:
@@ -69,9 +93,18 @@ class RefreshingIndex(Generic[T]):
 
         def run():
             try:
+                fp = self._safe_fingerprint()
+                fresh = self._clock() - self._built_at < self._max_age
+                if self._index is not None and fp is not None and fp == self._fp and fresh:
+                    with self._lock:  # dữ liệu không đổi: không dựng lại, hẹn lần kiểm sau
+                        self._at = self._clock()
+                        self.skipped += 1
+                    log.info("kho tin không đổi, bỏ qua dựng lại (%s lần)", self.skipped)
+                    return
                 index = self._build()
                 with self._lock:
                     self._index, self._at = index, self._clock()
+                    self._fp, self._built_at = fp, self._at
                     self.last_error = None
             except Exception as exc:  # giữ bản cũ; ghi lỗi để biết vì sao (S4-D09)
                 self.last_error = safe_error(exc)

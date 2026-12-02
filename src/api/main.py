@@ -66,7 +66,9 @@ def setup_matcher(app: FastAPI, settings) -> None:
     def build():
         return warm_rank(db.build_snapshot())  # chỉ báo sẵn sàng sau khi đã làm nóng
 
-    app.state.match_engine = RefreshingIndex(build, settings.match_refresh_seconds)
+    # S7-D04: mỗi giờ chỉ kiểm dấu vân tay kho (vài ms); dữ liệu không đổi thì không dựng lại
+    app.state.match_engine = RefreshingIndex(build, settings.match_refresh_seconds,
+                                             fingerprint=db.fingerprint)  # fmt: skip
     embedder = from_env()
     app.state.cv_vectors = CvVectorCache(embedder) if embedder is not None else None
     app.state.match_engine.peek()  # bắt đầu nạp ở luồng nền
@@ -120,5 +122,6 @@ def health(request: Request) -> dict:
             "corpus_size": snapshot.corpus_size if snapshot else None,
             "load_seconds": round(snapshot.load_seconds, 1) if snapshot else None,
             "last_error": getattr(engine, "last_error", None),
+            "refresh_skipped": getattr(engine, "skipped", 0),
         },
     }
