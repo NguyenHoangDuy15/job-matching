@@ -2108,6 +2108,69 @@ insert into results select 'S6-T03 hr_retry_batch_cv: HR A retry CV lỗi về q
   api.hr_retry_batch_cv('c1000000-0000-0000-0000-000000000001'::uuid) ->> 'parse_status', 'queued';
 reset role;
 
+-- Test nhóm 16 (S6-T04, migration 0036): xếp hạng ứng viên hr_rank, lọc CV failed & cô lập theo công ty
+update app.cvs set parse_status = 'parsed', years_exp = 3.5, target_title = 'Backend Python'
+ where id = 'c1000000-0000-0000-0000-000000000001'::uuid;
+insert into app.cvs (id, org_id, job_id, batch_id, uploaded_by, candidate_label, storage_path,
+                     file_sha256, mime, size_bytes, parse_status, parse_error)
+values ('c1000000-0000-0000-0000-000000000003'::uuid,
+        '10000000-0000-0000-0000-00000000000a', 3, current_setting('test.hr_batch')::uuid,
+        '00000000-0000-0000-0000-00000000000b', 'failed_cv.pdf',
+        'o/10000000-0000-0000-0000-00000000000a/3/c1000000-0000-0000-0000-000000000003.pdf',
+        decode(repeat('33', 32), 'hex'), 'application/pdf', 1000, 'failed', 'corrupt_file');
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+insert into results select 'S6-T04 hr_save_rank_results: chỉ lưu CV parsed, bỏ CV failed',
+  (api.hr_save_rank_results(
+    3, '{"K":0.25,"M":0.35,"E":0.30,"X":0.10}'::jsonb, 'hr-rank-v1', 42,
+    jsonb_build_array(
+      jsonb_build_object('cv_id', 'c1000000-0000-0000-0000-000000000001', 'score_h', 84.5, 'k', 0.8, 'm', 0.9, 'e', null, 'x', 1.0),
+      jsonb_build_object('cv_id', 'c1000000-0000-0000-0000-000000000003', 'score_h', 10.0, 'k', 0.1, 'm', 0.1, 'e', null, 'x', 0.1)
+    )
+  ) ->> 'ranked_count'), '1';
+insert into results select 'S6-T04 v_hr_ranked_candidates: HR A đọc đúng điểm K/M/E/X và review mặc định',
+  count(*)::text || '|' || min(score_h::text) || '|' || min(review_status) || '|' || bool_and(e is null)::text,
+  '1|84.50|new|true'
+  from api.v_hr_ranked_candidates where job_id = 3;
+reset role;
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000c","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000b"}';
+insert into results select 'S6-T04 v_hr_ranked_candidates: HR B không thấy kết quả của A',
+  count(*)::text, '0'
+  from api.v_hr_ranked_candidates where job_id = 3;
+do $$
+declare v_state text;
+begin
+  perform api.hr_save_rank_results(
+    3, '{"K":0.25,"M":0.35,"E":0.30,"X":0.10}'::jsonb, 'hr-rank-v1', 10,
+    jsonb_build_array(jsonb_build_object('cv_id', 'c1000000-0000-0000-0000-000000000001', 'score_h', 50))
+  );
+  insert into results values ('S6-T04 hr_save_rank_results: HR B không ghi kết quả cho JD A', 'ok', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-T04 hr_save_rank_results: HR B không ghi kết quả cho JD A', v_state, 'P0002');
+end $$;
+reset role;
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+insert into results select 'S6-T04 v_hr_ranked_candidates: seeker nhận 0 dòng',
+  count(*)::text, '0'
+  from api.v_hr_ranked_candidates;
+reset role;
+
+set role anon;
+set request.jwt.claims = '{}';
+do $$ begin
+  perform 1 from api.v_hr_ranked_candidates;
+  insert into results values ('S6-T04 v_hr_ranked_candidates: anon bị chặn', 'đọc được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('S6-T04 v_hr_ranked_candidates: anon bị chặn', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 
