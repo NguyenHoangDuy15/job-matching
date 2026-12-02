@@ -2274,15 +2274,19 @@ reset role;
 
 -- Test nhóm 19 (S6-T08, migration 0039): retention cleanup an toàn & api.hr_set_cv_keep
 -- Tạo 2 CV hết hạn của công ty A: 1 giữ lại (keep = true), 1 không giữ (keep = false)
-insert into app.cvs (id, org_id, job_id, storage_path, file_sha256, mime, size_bytes,
+insert into app.cvs (id, org_id, job_id, uploaded_by, storage_path, file_sha256, mime, size_bytes,
                      parse_status, keep, delete_after)
 values
-  ('c1000000-0000-0000-0000-000000000091'::uuid, '10000000-0000-0000-0000-00000000000a'::uuid, 3,
-   'org/10000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000091.pdf',
-   repeat('91', 32), 'application/pdf', 1000, 'parsed', false, current_date - 2),
-  ('c1000000-0000-0000-0000-000000000092'::uuid, '10000000-0000-0000-0000-00000000000a'::uuid, 3,
-   'org/10000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000092.pdf',
-   repeat('92', 32), 'application/pdf', 1000, 'parsed', false, current_date - 2);
+  ('c1000000-0000-0000-0000-000000000091'::uuid,
+   '10000000-0000-0000-0000-00000000000a'::uuid, 3,
+   '00000000-0000-0000-0000-00000000000b'::uuid,
+   'o/10000000-0000-0000-0000-00000000000a/3/c1000000-0000-0000-0000-000000000091.pdf',
+   decode(repeat('91', 32), 'hex'), 'application/pdf', 1000, 'parsed', false, current_date - 2),
+  ('c1000000-0000-0000-0000-000000000092'::uuid,
+   '10000000-0000-0000-0000-00000000000a'::uuid, 3,
+   '00000000-0000-0000-0000-00000000000b'::uuid,
+   'o/10000000-0000-0000-0000-00000000000a/3/c1000000-0000-0000-0000-000000000092.pdf',
+   decode(repeat('92', 32), 'hex'), 'application/pdf', 1000, 'parsed', false, current_date - 2);
 
 -- HR A bật keep = true cho CV 91
 set role authenticated;
@@ -2340,15 +2344,15 @@ insert into results select 'S6-T08 list_expired_cvs_for_cleanup: loại keep=tru
 insert into results select 'S6-T08 complete_cv_retention_delete: giữ keep=true, xóa keep=false, idempotent',
   app.complete_cv_retention_delete(
     'c1000000-0000-0000-0000-000000000091'::uuid,
-    'org/10000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000091.pdf'
+    'o/10000000-0000-0000-0000-00000000000a/3/c1000000-0000-0000-0000-000000000091.pdf'
   )::text || '|' ||
   app.complete_cv_retention_delete(
     'c1000000-0000-0000-0000-000000000092'::uuid,
-    'org/10000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000092.pdf'
+    'o/10000000-0000-0000-0000-00000000000a/3/c1000000-0000-0000-0000-000000000092.pdf'
   )::text || '|' ||
   app.complete_cv_retention_delete(
     'c1000000-0000-0000-0000-000000000092'::uuid,
-    'org/10000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000092.pdf'
+    'o/10000000-0000-0000-0000-00000000000a/3/c1000000-0000-0000-0000-000000000092.pdf'
   )::text,
   'false|true|false';
 

@@ -104,8 +104,8 @@ begin
   end loop;
 
   if v_count > 0 then
-    insert into app.audit_log (actor_role, action, entity, entity_id, detail)
-    values ('system', 'cv_cleanup_enqueued', 'cv_retention', 'cv_delete',
+    insert into app.audit_log (action, entity, entity_id, detail)
+    values ('cv_cleanup_enqueued', 'cv_retention', 'cv_delete',
             jsonb_build_object('enqueued', v_count));
   end if;
 
@@ -156,8 +156,8 @@ begin
     return false;
   end if;
 
-  insert into app.audit_log (actor_role, action, entity, entity_id, detail)
-  values ('system', 'cv_retention_deleted', 'cv', v_deleted::text,
+  insert into app.audit_log (action, entity, entity_id, detail)
+  values ('cv_retention_deleted', 'cv', v_deleted::text,
           jsonb_build_object('source', 'cv_delete_worker'));
 
   return true;

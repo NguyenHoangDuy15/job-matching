@@ -296,8 +296,8 @@ class PgCleanupStore:
         with self._conn.cursor() as cur:
             cur.execute(
                 """
-                insert into app.audit_log (actor_role, action, entity, entity_id, detail)
-                values ('system', 'cv_retention_run', 'cv_retention', %s, %s::jsonb)
+                insert into app.audit_log (action, entity, entity_id, detail)
+                values ('cv_retention_run', 'cv_retention', %s, %s::jsonb)
                 """,
                 (queue_name, json.dumps(metrics)),
             )
