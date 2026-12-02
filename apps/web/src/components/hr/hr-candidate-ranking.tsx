@@ -284,17 +284,21 @@ export function HrCandidateRanking({
                     <th className="px-3 py-2 text-center font-medium" title="Kinh nghiệm">X</th>
                     <th className="px-3 py-2 text-right font-medium">Năm KN</th>
                     <th className="px-3 py-2 font-medium">Trạng thái</th>
+                    <th className="px-3 py-2 text-right font-medium">Chi tiết</th>
                   </tr>
                 </thead>
                 <tbody>
                   {visible.map((c) => {
                     const yrs = toNumeric(c.years_exp);
+                    const detailHref = `/hr/tin-tuyen-dung/${jobId}/ung-vien/${c.cv_id}`;
                     return (
                       <tr key={c.cv_id} className="border-t">
                         <td className="px-3 py-2.5 font-medium tabular-nums text-muted-foreground">{c.rank}</td>
                         <td className="px-3 py-2.5">
                           <div className="grid gap-0.5">
-                            <span className="font-medium">{c.display_name}</span>
+                            <Link href={detailHref} className="font-medium hover:underline">
+                              {c.display_name}
+                            </Link>
                             {c.target_title && (
                               <span className="text-xs text-muted-foreground">{c.target_title}</span>
                             )}
@@ -322,6 +326,14 @@ export function HrCandidateRanking({
                           >
                             {REVIEW_STATUS_LABEL[c.review_status]}
                           </span>
+                        </td>
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                          <Link
+                            href={detailHref}
+                            className={buttonVariants({ variant: "outline", size: "xs" })}
+                          >
+                            Xem chi tiết
+                          </Link>
                         </td>
                       </tr>
                     );
