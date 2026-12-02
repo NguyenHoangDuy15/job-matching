@@ -43,3 +43,27 @@ uv run python scripts/build_label_pool.py eval    # nDCG@10 BM25 / vector / hybr
 Kết quả: `reports/en04_label_progress.md` (chỉ số liệu, lên git được); `gold.json`,
 `disagree.json`, `eval.json` ở `data/eval/label_pool/` (không lên git). Bất đồng: nhãn chốt lấy
 mức thấp hơn (quy tắc 1 của hướng dẫn).
+
+## Kết quả buổi 04/12/2026 (S5-D08)
+
+Chi tiết: `reports/en04_label_progress.md`.
+
+| Chỉ số | Kết quả | Mục tiêu |
+|---|---|---|
+| Cặp có nhãn | 620/620 (100%) | ≥ 310 (50%) |
+| CV chấm đủ để tính nDCG@10 | 30/30 | – |
+| Phân bố nhãn 0/1/2/3 (nhãn chốt) | 38 / 222 / 203 / 157 | – |
+| Kappa bậc hai trên 62 cặp chấm chồng | 0,901 (kappa thường 0,752); lệch ≥ 2 bậc: 0 | ≥ 0,6 |
+| nDCG@10 BM25 / vector / hybrid | 0,749 / 0,817 / 0,692 | – |
+
+**Cách chấm thực tế khác kế hoạch ở trên.** Duy giao cho Claude (trợ lý AI) chấm thay cả ba lượt
+duy/tung/thinh, nên Tùng và Thịnh chưa chấm cặp nào, không có buổi hiệu chuẩn và không tải JSONL
+giữa buổi. Mỗi dòng nhãn có `source: "claude-proxy"`. Vì vậy kappa 0,901 chỉ là độ nhất quán giữa
+hai lượt chấm của cùng một mô hình, **không thay được kappa người–người** của EN-04. Việc cần làm
+tiếp:
+
+1. Tùng và Thịnh chấm độc lập 62 cặp chấm chồng (lọc theo `assignment.json`), gửi JSONL, Duy chạy
+   lại `merge` để có kappa thật.
+2. Một người xem lại khoảng 60 cặp ngẫu nhiên (10%) để đo độ lệch người–Claude trước khi dùng
+   nDCG@10 làm số chính thức.
+3. Hybrid (ranker-v1.1) thấp hơn vector ở cả ba nhóm CV: xem lại trọng số trộn ở S6.
