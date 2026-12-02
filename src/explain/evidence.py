@@ -194,3 +194,100 @@ def trim(table: EvidenceTable, max_per_group: int | dict) -> EvidenceTable:
         keep += rows[: int(caps.get(g, len(rows)))]
     keep.sort(key=lambda r: (r.level != "required", GROUPS.index(r.group)))
     return replace(table, rows=tuple(keep), dropped=table.dropped + len(table.rows) - len(keep))
+
+
+# ---- Kết quả đã lưu → bảng (S7-D02) ------------------------------------------------------------
+def _via_slug(name: str | None, tax) -> str | None:
+    """Top N lưu "via" là TÊN kỹ năng CV; Guard cần slug để nhận ra tên đó trong câu."""
+    if not name or tax is None:
+        return None
+    index = tax.__dict__.setdefault("_name_index", {}) if hasattr(tax, "__dict__") else {}
+    if not index:
+        for slug, sk in tax._by_id.items():
+            for n in [sk.name, *sk.aliases]:
+                if n:
+                    index.setdefault(n.casefold(), slug)
+    return index.get(name.casefold())
+
+
+def _name(slug: str | None, tax) -> str | None:
+    if not slug:
+        return None
+    try:
+        return tax.get(slug).name or slug
+    except Exception:  # noqa: BLE001
+        return slug
+
+
+def items_from_stored(gap: dict | None, tax=None) -> list[dict]:
+    """`gap` đã lưu ở app.match_results → dòng kiểu build_gap (`items`). Ba kiểu:
+      chấm 1 JD   {"items": [...]}                      (build_gap, S5-D02): dùng nguyên
+      Top N       {"matched": [...], "missing": [...]}  (save_match): suy nhóm như group_of
+      HR xếp hạng {"strong"|"weak"|"missing": [...]}    (hr_rank): BỎ câu trích CV (`evidence`)
+    Không dòng nào mang câu trích CV ra ngoài: bảng gửi LLM chỉ có tên, mức, nhóm."""
+    gap = gap or {}
+    if isinstance(gap.get("items"), list):
+        return [{k: v for k, v in it.items() if k != "cv_snippet"} for it in gap["items"]]
+    out: list[dict] = []
+    if "matched" in gap:  # Top N
+        for r in gap.get("matched") or []:
+            strong = r.get("evidence") == "strong" and r.get("relation") in ("exact", "child")
+            via_name = r.get("via") if r.get("relation") != "exact" else None
+            via = _via_slug(via_name, tax)
+            out.append(
+                {
+                    "skill_id": r["skill_id"],
+                    "skill": r.get("skill"),
+                    "level": r.get("level"),
+                    "group": "strong" if strong else "weak",
+                    "via": via,
+                    "via_skill": via_name if via else None,
+                    "evidence": r.get("evidence"),
+                }
+            )
+        for r in gap.get("missing") or []:
+            out.append(
+                {
+                    "skill_id": r["skill_id"],
+                    "skill": r.get("skill"),
+                    "level": r.get("level"),
+                    "group": "missing",
+                }
+            )
+        return out
+    for group in ("strong", "weak", "missing"):  # HR xếp hạng
+        for r in gap.get(group) or []:
+            via = r.get("cv_skill") if r.get("relation") not in (None, "exact") else None
+            out.append(
+                {
+                    "skill_id": r["skill_id"],
+                    "skill": r.get("name"),
+                    "level": r.get("level"),
+                    "group": group,
+                    "via": via if group != "missing" else None,
+                    "via_skill": _name(via, tax) if group != "missing" else None,
+                    "evidence": r.get("evidence_level") if group != "missing" else None,
+                }
+            )
+    return out
+
+
+def table_from_stored(
+    gap: dict | None,
+    *,
+    job_title: str,
+    score: float | None,
+    cv_years: float | None,
+    required_years: float | None,
+    tax=None,
+    max_rows: int = 20,
+) -> EvidenceTable:
+    """Bảng bằng chứng của MỘT dòng kết quả đã lưu (POST /explain)."""
+    return build_table(
+        {"items": items_from_stored(gap, tax)},
+        job_title=job_title,
+        score=score,
+        cv_years=cv_years,
+        required_years=required_years,
+        max_rows=max_rows,
+    )

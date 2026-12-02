@@ -2502,6 +2502,136 @@ insert into results select 'S6-T08 0040 complete_cv_retention_delete: không xó
 
 delete from app.cvs where id = 'c1000000-0000-0000-0000-000000000093'::uuid;
 
+-- Test nhóm 17 (S7-D02, migration 0043): giải thích AI — đầu vào theo quyền, cache, "Giải thích này sai"
+insert into app.cvs (id, owner_user_id, uploaded_by, storage_path, file_sha256, mime, size_bytes,
+                     parse_status, keep, delete_after, consent_version, consent_at, years_exp)
+values ('c1000000-0000-0000-0000-000000000095'::uuid,
+        '00000000-0000-0000-0000-00000000000a'::uuid, '00000000-0000-0000-0000-00000000000a'::uuid,
+        'u/00000000-0000-0000-0000-00000000000a/c1000000-0000-0000-0000-000000000095.pdf',
+        decode(repeat('95', 32), 'hex'), 'application/pdf', 1000, 'parsed', false,
+        current_date + 30, 'cv-2026-11', now(), 3.5);
+insert into app.match_requests (kind, requester_id, cv_id, job_id, weights, engine_version)
+values ('seeker_single', '00000000-0000-0000-0000-00000000000a',
+        'c1000000-0000-0000-0000-000000000095', 1, '{}', 'ranker-test')
+returning id as s7_req \gset
+insert into app.match_results (request_id, rank, job_id, score_h, gap)
+values (:s7_req, 1, 1, 70, '{"items": [{"skill_id": "python", "level": "required", "group": "strong"}]}');
+select id as s7_hr_req from app.match_requests where kind = 'hr_rank' and job_id = 3
+ order by id desc limit 1 \gset
+select set_config('test.s7_req', :'s7_req', false), set_config('test.s7_hr_req', :'s7_hr_req', false) \gset s7cfg_
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+insert into results select 'S7-D02 get_explain_input: chủ lượt chấm đọc được đầu vào',
+  (d ->> 'kind') || '|' || (d ->> 'audience') || '|' || (d ->> 'score') || '|' || left(d ->> 'cv_hash', 4)
+    || '|' || length(d ->> 'jd_hash')::text || '|' || (d ->> 'cv_years') || '|' || (d -> 'gap' -> 'items' -> 0 ->> 'skill_id'),
+  'seeker_single|seeker|70.00|9595|64|3.5|python'
+  from (select api.get_explain_input(:s7_req, 1::smallint) as d) x;
+insert into results select 'S7-D02 report_explanation: lần đầu saved, bấm lại updated (1 dòng)',
+  (api.report_explanation(:s7_req, 1::smallint, 'câu sai', '{"source":"llm","x":"bỏ"}', '  sai kỹ năng  ') ->> 'status')
+  || '|' || (api.report_explanation(:s7_req, 1::smallint, 'câu sai 2', '{"model":"m"}', null) ->> 'status'),
+  'saved|updated';
+do $$
+declare v_state text;
+begin
+  perform api.get_explain_input(current_setting('test.s7_req')::bigint, 9::smallint);
+  insert into results values ('S7-D02 get_explain_input: rank không có → P0002', 'ok', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S7-D02 get_explain_input: rank không có → P0002', v_state, 'P0002');
+end $$;
+reset role;
+insert into results select 'S7-D02 report_explanation: lưu câu, cắt comment, chỉ giữ khóa meta hợp lệ',
+  string_agg(explanation || '|' || coalesce(comment, '∅') || '|' || meta::text, ';'),
+  'câu sai 2|∅|{"model": "m"}'
+  from app.feedback where request_id = :s7_req and kind = 'explanation_wrong';
+
+-- Người khác: HR A không đọc lượt chấm của seeker; HR B không đọc lượt hr_rank của A
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+insert into results select 'S7-D02 get_explain_input: HR A đọc lượt hr_rank của công ty → audience hr',
+  (api.get_explain_input(:s7_hr_req, 1::smallint) ->> 'audience'), 'hr';
+do $$
+declare v_state text;
+begin
+  perform api.get_explain_input(current_setting('test.s7_req')::bigint, 1::smallint);
+  insert into results values ('S7-D02 get_explain_input: HR A không đọc lượt chấm của seeker', 'ok', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S7-D02 get_explain_input: HR A không đọc lượt chấm của seeker', v_state, 'P0002');
+end $$;
+reset role;
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000c","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000b"}';
+do $$
+declare v_state text;
+begin
+  perform api.get_explain_input(current_setting('test.s7_hr_req')::bigint, 1::smallint);
+  insert into results values ('S7-D02 get_explain_input: HR B không đọc lượt hr_rank của A', 'ok', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S7-D02 get_explain_input: HR B không đọc lượt hr_rank của A', v_state, 'P0002');
+end $$;
+do $$
+declare v_state text;
+begin
+  perform api.report_explanation(current_setting('test.s7_req')::bigint, 1::smallint, 'x');
+  insert into results values ('S7-D02 report_explanation: người lạ không báo được', 'ok', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S7-D02 report_explanation: người lạ không báo được', v_state, 'P0002');
+end $$;
+reset role;
+set role anon;
+set request.jwt.claims = '{}';
+do $$ begin
+  perform api.get_explain_input(1, 1::smallint);
+  insert into results values ('S7-D02 get_explain_input: anon bị chặn', 'gọi được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('S7-D02 get_explain_input: anon bị chặn', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
+-- matcher_ro: đọc + ghi cache giải thích, ops.llm_* purpose explain; vẫn không đọc CV
+set role matcher_ro;
+insert into app.explanations (cv_hash, jd_hash, model, audience, table_hash, prompt_version, body, payload)
+values (decode(repeat('95', 32), 'hex'), decode(repeat('01', 32), 'hex'), 'gemini-test', 'seeker',
+        decode(repeat('02', 32), 'hex'), 'explain-test', 'Câu thử.', '{"fit":"Câu thử."}');
+insert into results select 'S7-D02 matcher_ro đọc + ghi app.explanations', count(*)::text, '1'
+  from app.explanations where cv_hash = decode(repeat('95', 32), 'hex');
+insert into ops.llm_cache (content_hash, purpose, model, response_json)
+values (decode(repeat('03', 32), 'hex'), 'explain', 'gemini-test', '{}');
+insert into results select 'S7-D02 matcher_ro ghi ops.llm_cache purpose explain', count(*)::text, '1'
+  from ops.llm_cache where purpose = 'explain' and content_hash = decode(repeat('03', 32), 'hex');
+do $$ begin
+  insert into ops.llm_cache (content_hash, purpose, model, response_json)
+  values (decode(repeat('04', 32), 'hex'), 'cv_extract', 'gemini-test', '{}');
+  insert into results values ('S7-D02 matcher_ro không ghi purpose khác', 'ghi được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('S7-D02 matcher_ro không ghi purpose khác', 'bị chặn', 'bị chặn');
+end $$;
+do $$ begin
+  perform 1 from app.cvs limit 1;
+  insert into results values ('S7-D02 matcher_ro vẫn không đọc app.cvs', 'đọc được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('S7-D02 matcher_ro vẫn không đọc app.cvs', 'bị chặn', 'bị chặn');
+end $$;
+do $$ begin
+  perform 1 from app.feedback limit 1;
+  insert into results values ('S7-D02 matcher_ro không đọc app.feedback', 'đọc được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('S7-D02 matcher_ro không đọc app.feedback', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
+-- Xóa CV → cache giải thích của CV đó bị xóa (trigger 0008), phản hồi xóa theo lượt chấm
+delete from app.cvs where id = 'c1000000-0000-0000-0000-000000000095'::uuid;
+insert into results select 'S7-D02 xóa CV → xóa cache giải thích + phản hồi',
+  (select count(*) from app.explanations where cv_hash = decode(repeat('95', 32), 'hex'))::text || '|'
+  || (select count(*) from app.feedback where request_id = :s7_req)::text,
+  '0|0';
+delete from ops.llm_cache where purpose = 'explain' and model = 'gemini-test';
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 
