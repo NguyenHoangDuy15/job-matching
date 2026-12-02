@@ -18,6 +18,7 @@ import {
   type SingleMatchResponse,
 } from "@/lib/match-single";
 import { cn } from "@/lib/utils";
+import { ComponentTip } from "@/components/match/component-tip";
 
 /**
  * Báo cáo kết quả chấm một JD (S5-H02 · US-20 · wireframe_match_jd màn 2): điểm + "Điểm tính thế nào?",
@@ -103,8 +104,9 @@ export function JdReport({
               const v = r.components[k];
               return (
                 <div key={k} className="contents">
-                  <dt className={cn("font-medium", v == null && "text-muted-foreground")}>
+                  <dt className={cn("flex items-center gap-1 font-medium", v == null && "text-muted-foreground")}>
                     {k} · {COMPONENT_INFO[k].label}
+                    <ComponentTip k={k} />
                   </dt>
                   <dd aria-hidden className="m-0 hidden sm:block">
                     {v == null ? (

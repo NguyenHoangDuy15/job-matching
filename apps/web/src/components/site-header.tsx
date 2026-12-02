@@ -9,7 +9,10 @@ type NavItem = { href: string; label: string; soon?: string };
 
 // Menu theo vai trò (US-02). Mục có `soon` là chức năng sprint sau: hiện mờ, chưa bấm được.
 const NAV: Record<Role | "guest", NavItem[]> = {
-  guest: [{ href: "/viec-lam", label: "Việc làm" }],
+  guest: [
+    { href: "/viec-lam", label: "Việc làm" },
+    { href: "/huong-dan", label: "Hướng dẫn" }, // S8-H01
+  ],
   seeker: [
     { href: "/", label: "Trang chủ" },
     { href: "/viec-lam", label: "Việc làm" },
@@ -19,16 +22,19 @@ const NAV: Record<Role | "guest", NavItem[]> = {
     { href: "/ho-so", label: "Hồ sơ CV" }, // Hồ sơ của tôi (S3-H04)
     { href: "/ky-nang-hot", label: "Kỹ năng hot" }, // S6-H05
     { href: "/dia-phuong-luong", label: "Địa phương & lương" }, // S7-H02
+    { href: "/huong-dan", label: "Hướng dẫn" }, // S8-H01
   ],
   hr: [
     { href: "/hr", label: "Tổng quan" },
     { href: "/hr/tin-tuyen-dung", label: "Tin tuyển dụng" },
     { href: "/hr/ung-vien", label: "Ứng viên" },
+    { href: "/huong-dan", label: "Hướng dẫn" }, // mở sẵn phần nhà tuyển dụng theo vai trò
   ],
   admin: [
     { href: "/admin", label: "Tổng quan" },
     { href: "/admin/nguoi-dung", label: "Người dùng", soon: "Sprint 7" },
     { href: "/admin/nguon", label: "Nguồn thu thập", soon: "Sprint 7" },
+    { href: "/huong-dan", label: "Hướng dẫn" },
   ],
 };
 

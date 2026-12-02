@@ -22,6 +22,7 @@ import {
 } from "@/lib/match";
 import { jdHref } from "@/lib/match-jd";
 import { cn } from "@/lib/utils";
+import { ComponentTip } from "./component-tip";
 
 /**
  * Thẻ một việc phù hợp (S4-H02 · US-16 · docs/ui/wireframe_matches.png màn 1–2):
@@ -166,13 +167,16 @@ function MatchedChip({ skill: s }: { skill: SkillMatched }) {
 
 function ComponentBars({ result: r }: { result: MatchResult }) {
   return (
-    <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)_5.5rem] items-center gap-x-2 gap-y-1.5 text-xs sm:col-start-2">
+    <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)_5.5rem] items-center gap-x-2 gap-y-1.5 text-xs sm:col-start-2">
       {COMPONENT_KEYS.map((k) => {
         const v = r.components[k];
         const label = `${k} · ${COMPONENT_INFO[k].label}`;
         return (
           <div key={k} className="contents">
-            <dt className={cn(v == null && "text-muted-foreground")}>{label}</dt>
+            <dt className={cn("flex items-center gap-1", v == null && "text-muted-foreground")}>
+              {label}
+              <ComponentTip k={k} />
+            </dt>
             <dd aria-hidden className="m-0">
               {v == null ? (
                 <div className="h-2 rounded-full border border-dashed border-muted-foreground/50" />
