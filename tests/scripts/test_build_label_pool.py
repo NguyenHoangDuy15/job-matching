@@ -9,6 +9,7 @@ from scripts.build_label_pool import (
     assign,
     audit_sample,
     cohen_kappa,
+    drop_fast,
     evaluate,
     jd_text,
     make_pairs,
@@ -180,3 +181,14 @@ def test_agreement_human_pairs_and_vs_claude():
     hc = res["human_claude"]["tung_chong"]
     assert (hc["n"], hc["mean_diff"]) == (2, -1.0)  # Claude chấm cao hơn 1 bậc
     assert "duy_kiem" not in res["labels"]
+
+
+def test_drop_fast_removes_unread_labels_and_counts_per_person():
+    rows = [
+        {"pair_id": "a", "annotator": "tung_chong", "label": 2, "ms": 180},
+        {"pair_id": "b", "annotator": "tung_chong", "label": 3, "ms": 12000},
+        {"pair_id": "a", "annotator": "thinh_chong", "label": 1},  # không có ms: giữ
+    ]
+    kept, dropped = drop_fast(rows)
+    assert [r["pair_id"] for r in kept] == ["b", "a"]
+    assert dropped == {"tung_chong": 1}

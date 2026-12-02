@@ -45,6 +45,7 @@ REPORT_MD = ROOT / "reports" / "en04_label_progress.md"
 HUMAN_DIR = OUT / "labels_human"  # nhãn người chấm để kiểm (tách khỏi nhãn Claude ở labels/)
 HUMAN_REPORT = ROOT / "reports" / "en04_human_check.md"
 AUDIT_N = 60  # số cặp người kiểm nhãn Claude
+MIN_CHECK_N = 30  # dưới số cặp này kappa dao động quá rộng, không dùng để kết luận
 PERSONAS = ROOT / "tests" / "fixtures" / "cv" / "pool_personas.yaml"
 SOURCES = {
     "r": ROOT / "data" / "cv_real",
@@ -215,6 +216,17 @@ def audit_sample(pairs: list[dict], exclude: set[str], n: int = AUDIT_N,
         first.setdefault(p["cv"], i)
     order = {p["pair_id"]: i for i, p in enumerate(pairs)}
     return [p["pair_id"] for p in sorted(pick, key=lambda p: (first[p["cv"]], order[p["pair_id"]]))]
+
+
+def drop_fast(rows: list[dict], min_ms: int = FAST_MS) -> tuple[list[dict], dict[str, int]]:
+    """Bỏ nhãn chấm dưới `min_ms` (chưa kịp đọc CV và JD); trả (nhãn giữ lại, {người: số bỏ})."""
+    kept, dropped = [], Counter()
+    for r in rows:
+        if isinstance(r.get("ms"), int | float) and r["ms"] < min_ms:
+            dropped[r.get("annotator", "?")] += 1
+        else:
+            kept.append(r)
+    return kept, dict(dropped)
 
 
 def _latest(rows: list[dict]) -> dict[str, dict[str, int]]:
@@ -545,6 +557,7 @@ def cmd_agree(args) -> int:
     for f in sorted(HUMAN_DIR.glob("*.jsonl")):
         rows += [json.loads(line) for line in f.read_text(encoding="utf-8").splitlines() if line]
     rows = [r for r in rows if r.get("source") != "claude-proxy"]  # chỉ nhãn người
+    rows, dropped = drop_fast(rows)
     res = agreement(rows, proxy)
 
     def row(name: str, s: dict) -> str:
@@ -553,13 +566,24 @@ def cmd_agree(args) -> int:
 
     head = ["| Cặp so | Số cặp | Kappa | Kappa bậc hai | Trùng nhãn | Lệch TB | Lệch ≥ 2 |",
             "|---|---|---|---|---|---|---|"]  # fmt: skip
-    hc = [s["kappa_quadratic"] for s in res["human_claude"].values() if s["n"]]
-    verdict = ("chưa có nhãn người" if not hc else
+    hc = [s["kappa_quadratic"] for s in res["human_claude"].values() if s["n"] >= MIN_CHECK_N]
+    small = [k for k, s in {**res["human_human"], **res["human_claude"]}.items()
+             if 0 < s["n"] < MIN_CHECK_N]  # fmt: skip
+    verdict = (f"chưa đủ nhãn người (cần ≥ {MIN_CHECK_N} cặp mỗi người)" if not hc else
                "người–Claude đạt ≥ 0,6: có cơ sở dùng 620 nhãn Claude để tính nDCG@10"
                if min(k or 0 for k in hc) >= 0.6 else
                "người–Claude < 0,6: nDCG@10 trên nhãn Claude chỉ là số sơ bộ")  # fmt: skip
+    hh_ok = [s for s in res["human_human"].values() if s["n"] >= MIN_CHECK_N]
+    verdict += (". Kappa người–người: chưa đủ cặp chấm chồng hợp lệ (cần ≥ "
+                f"{MIN_CHECK_N}), chưa kết luận được" if not hh_ok else
+                ". Kappa người–người (bậc hai): " + ", ".join(
+                    str(s["kappa_quadratic"]) for s in hh_ok))  # fmt: skip
+    if small:
+        verdict += f". Dưới {MIN_CHECK_N} cặp, không tính vào kết luận: {', '.join(small)}"
     lines = ["# EN-04: kiểm nhãn bằng người (S5-D08)", "",
              f"Nhãn người: {res['labels'] or 'chưa có'} · nhãn Claude (lượt 1): {len(proxy)} cặp",
+             "", f"Bỏ nhãn chấm dưới {FAST_MS // 1000} giây (chưa kịp đọc): "
+             f"{dropped or 'không có'}",
              "", "## Người – người (cặp chấm chồng)", "", *head,
              *(row(k, v) for k, v in res["human_human"].items()),
              "", "## Người – Claude", "", *head,

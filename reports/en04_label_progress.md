@@ -49,7 +49,14 @@ xem lại trọng số hybrid (S6) sau khi người kiểm xác nhận nhãn.
 - Claude chấm từ đoạn đầu CV (khoảng 900–1.400 ký tự) và đoạn đầu mục Yêu cầu của JD (khoảng
   250–500 ký tự), không đọc toàn văn như trên trang gán nhãn.
 
-### Việc còn lại để đóng S5-D08 (khoảng 45 phút)
+### Kiểm bằng người (04/12/2026, `reports/en04_human_check.md`)
+
+Duy kiểm 55 cặp, Thịnh 62 cặp, Tùng 57 cặp (đã bỏ nhãn chấm dưới 5 giây). Kappa bậc hai
+**người–người (Tùng–Thịnh) 0,752** trên 57 cặp. Người–Claude: Duy 0,63, Thịnh 0,664, Tùng 0,621.
+Kappa 0,901 ở bảng trên vẫn chỉ là độ nhất quán giữa hai lượt của Claude; số dùng cho EN-04 là
+0,752. nDCG@10 dùng được với độ tin vừa phải; nhận xét hybrid < vector vẫn cần xem lại ở S6.
+
+### Kế hoạch kiểm ban đầu (đã làm xong)
 
 1. Tùng và Thịnh chấm độc lập 62 cặp chấm chồng (`label_tung_chong.html`,
    `label_thinh_chong.html`, trang trống nhãn, không thấy nhãn Claude), khoảng 30 phút mỗi người.

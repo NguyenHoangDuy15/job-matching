@@ -89,3 +89,64 @@ uv run python scripts/build_label_pool.py agree   # → reports/en04_human_check
 - Cặp lệch ≥ 2 bậc: bàn lại theo hướng dẫn v1, ghi quyết định vào ghi chú.
 
 Sau đó mới merge PR #732, đóng #536 và cập nhật mục "Còn lại" của `reports/s4_d08_label_pool.md`.
+
+### Kết quả kiểm lần 1 (04/12/2026, `reports/en04_human_check.md`)
+
+- **Duy, 60 cặp kiểm** (bỏ 5 nhãn chấm dưới 5 giây, còn 55): kappa bậc hai với Claude 0,63.
+- **Thịnh, 62 cặp**: kappa bậc hai với Claude 0,664. Thịnh chấm cao hơn Claude trung bình 0,32
+  bậc, tức Claude chấm chặt tay hơn.
+- **Tùng, 62 cặp**: chỉ **14 cặp hợp lệ**. 48 cặp còn lại chấm dưới 2 giây mỗi cặp và đều là
+  nhãn 2, tức chưa đọc CV và JD, nên `agree` tự bỏ. Kappa Tùng–Thịnh trên 14 cặp là 0,857, nhưng
+  quá ít cặp nên **chưa kết luận được**.
+- **Còn lại:** Tùng chấm lại 48 cặp. Trên trang `label_tung_chong.html`, bấm `←` / `→` hoặc nút
+  "Cặp chưa chấm" để sửa từng cặp, đọc kỹ (20–40 giây mỗi cặp). Xong thì tải JSONL, gửi lại Duy và
+  chạy `agree`. Kappa Tùng–Thịnh từ 0,6 trở lên (≥ 30 cặp) thì merge #735 và đóng #536.
+
+### Kết quả kiểm lần 2 (04/12/2026): đủ để đóng S5-D08
+
+Tùng chấm lại 48 cặp (trung vị 14 giây/cặp). `agree` bỏ 5 nhãn chấm dưới 5 giây của Tùng và 5 nhãn
+của Duy.
+
+| So sánh | Số cặp | Kappa bậc hai | Kappa thường | Trùng nhãn | Lệch ≥ 2 |
+|---|---|---|---|---|---|
+| **Tùng – Thịnh (người–người)** | 57 | **0,752** | 0,411 | 60% | 0 |
+| Duy – Claude | 55 | 0,63 | 0,481 | 66% | 3 |
+| Thịnh – Claude | 62 | 0,664 | 0,49 | 65% | 4 |
+| Tùng – Claude | 57 | 0,621 | 0,257 | 46% | 4 |
+
+- Kappa người–người đạt mục tiêu ≥ 0,6. Kappa thường chỉ ở mức trung bình: người chấm hay lệch
+  nhau 1 bậc (2 ↔ 3, 1 ↔ 2) nhưng không lệch xa.
+- Cả ba người đều khớp với Claude ở mức ≥ 0,6 (kappa bậc hai), nên 620 nhãn Claude dùng được để
+  tính nDCG@10, với độ tin vừa phải. Người chấm cao hơn Claude trung bình 0,07–0,32 bậc, tức Claude
+  chặt tay hơn.
+- **Khi báo cáo:** 620 nhãn do Claude chấm theo hướng dẫn v1; người kiểm 174 nhãn hợp lệ (Duy 55,
+  Thịnh 62, Tùng 57); kappa người–người 0,752 trên 57 cặp chấm chồng.
+- Cặp lệch ≥ 2 bậc giữa người và Claude (`human_check.json`) đáng xem lại khi chốt hướng dẫn v2,
+  nhất là tin có chữ "Lead" trong tiêu đề nhưng mục Yêu cầu chỉ đòi khoảng 3 năm.
+
+### Chốt các cặp lệch ≥ 2 bậc giữa người và Claude (04/12/2026)
+
+**Quyết định (Duy):** cặp lệch vì **cấp bậc** → giữ nhãn Claude. Quy tắc xác định cấp đã ghi vào
+`relevance_guide_v1.md`, mục "Bổ sung 04/12/2026". Nhãn chốt (`gold.json`) vốn đã là nhãn Claude,
+nên nDCG@10 không đổi.
+
+| Cặp | CV → tin | Người | Claude (chốt) | Quy tắc |
+|---|---|---|---|---|
+| `r09-2206` | Cybersecurity (Mid) → Pentest Engineer (Lead) | Duy 3 | **1** | Tiêu đề có Lead |
+| `f10-2206` | An toàn thông tin (Mid) → Pentest Engineer (Lead) | Thịnh 3, Tùng 2 | **1** | Tiêu đề có Lead |
+| `r01-1397` | Java Backend (Mid) → Java Developer Leader (Banking) | Thịnh 3, Tùng 3 | **1** | Tiêu đề có Leader |
+| `f03-2525` | Frontend (Senior) → Lead/Senior Frontend ReactJS | Duy 1 | **3** | Hai cấp → lấy Senior, gần CV |
+| `r09-1267` | Cybersecurity (Mid) → Pentester (nhận người sắp tốt nghiệp) | Thịnh 3, Tùng 3 | **1** | Tin cấp Fresher |
+| `r10-2825` | BA/PO (Mid) → Business Analyst Urgent ("learn to…") | Tùng 3, Thịnh 2 | **1** | Tin cấp Fresher |
+
+**Lệch vì vai trò hoặc yêu cầu cốt lõi:** Duy chốt giữ nhãn Claude (04/12/2026), theo câu 1 và
+quy tắc must chính của hướng dẫn v1 (khác vai trò → tối đa 1; thiếu must chính → tối đa 2, thiếu
+phần lớn → 1).
+
+| Cặp | CV → tin | Người | Claude (chốt) | Chỗ lệch |
+|---|---|---|---|---|
+| `f01-2533` | Backend Java → Java Software Engineer – Data Management | Duy 3 | **1** | Thiếu yêu cầu cốt lõi "data management" |
+| `f02-2870` | Data Analyst → Data Scientist | Thịnh 3, Tùng 2 | **1** | DA ↔ DS: cùng lĩnh vực, khác vai trò |
+| `s09-2506` | DBA (Senior) → DevOps Engineer (nhận fresher) | Tùng 2, Thịnh 1 | **0** | Khác vai trò và lệch cấp |
+
+Cả 9 cặp lệch ≥ 2 bậc đã chốt; nhãn chốt đều là nhãn Claude, `gold.json` và nDCG@10 không đổi.
