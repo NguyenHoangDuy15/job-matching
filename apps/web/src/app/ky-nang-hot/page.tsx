@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { PageShell } from "@/components/home-cards";
 import { HotFilters } from "@/components/skills/hot-filters";
 import { HotList } from "@/components/skills/hot-list";
+import { PairsBlock } from "@/components/skills/pairs-block";
 import { TrendChart } from "@/components/skills/trend-chart";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -15,6 +16,7 @@ import {
   weeksOf,
   type SkillWeekRow,
 } from "@/lib/skill-hot";
+import { topPairs, type SkillPairRow } from "@/lib/skill-pairs";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -36,6 +38,20 @@ async function loadRows(family: number): Promise<{ rows: SkillWeekRow[]; hasKind
   // View cũ (migration 0031 chưa chạy) chưa có kind / category: vẫn hiện, chỉ không lọc kỹ năng mềm.
   const basic = await q(COLS).returns<SkillWeekRow[]>();
   return basic.error ? null : { rows: basic.data ?? [], hasKind: false };
+}
+
+/** Kỹ năng hay đi cùng (S6-H06, api.v_skill_pairs 0030): lấy dư rồi xếp lại (lift bằng nhau thì nhiều tin chung trước). */
+async function loadPairs(skill: string): Promise<SkillPairRow[] | null> {
+  const { data, error } = await (await createClient())
+    .schema("api")
+    .from("v_skill_pairs")
+    .select("period_start, skill_id, skill, partner_id, partner, n_ab, n_skill, n_partner, n_total, lift, share_given_skill")
+    .eq("skill_id", skill)
+    .order("lift", { ascending: false })
+    .order("n_ab", { ascending: false })
+    .limit(30)
+    .returns<SkillPairRow[]>();
+  return error ? null : topPairs(data ?? []);
 }
 
 export default async function SkillHotPage({ searchParams }: PageProps<"/ky-nang-hot">) {
@@ -62,6 +78,7 @@ export default async function SkillHotPage({ searchParams }: PageProps<"/ky-nang
   const series = selected ? seriesOf(data.rows, selected) : [];
   const selectedName = series[series.length - 1]?.skill ?? top[0]?.skill ?? "";
   const n = week ? sampleSize(data.rows, week) : null;
+  const pairs = selected ? await loadPairs(selected) : [];
 
   return (
     <PageShell title="Kỹ năng hot">
@@ -103,7 +120,10 @@ export default async function SkillHotPage({ searchParams }: PageProps<"/ky-nang
 
             <section aria-label="Xu hướng kỹ năng" className="grid content-start gap-3 rounded-lg border p-4 lg:sticky lg:top-4 lg:self-start">
               {selected ? (
-                <TrendChart series={series} skill={selectedName} family={family.name} />
+                <>
+                  <TrendChart series={series} skill={selectedName} family={family.name} />
+                  <PairsBlock skill={selectedName} pairs={pairs ?? []} params={params} unavailable={pairs == null} />
+                </>
               ) : (
                 <p className="text-sm text-muted-foreground">Chọn một kỹ năng để xem xu hướng.</p>
               )}
