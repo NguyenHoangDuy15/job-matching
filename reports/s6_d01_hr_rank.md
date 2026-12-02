@@ -5,6 +5,16 @@
 > 0,00005 (HR lưu 4 chữ số thập phân). Chấm cả lô 50 CV trên kho 1.564 tin: trung vị 0,64 giây,
 > chậm nhất 1,23 giây (máy dev, 02/12, gồm 1 lượt vector hóa JD).
 
+## So với engine cũ (S6-T04) trên cùng dữ liệu
+
+Cùng 20 JD thật × 50 CV thật, engine cũ chạy như trên server (E luôn rỗng do lỗi #3 bên dưới):
+
+| | Engine cũ | Engine mới |
+|---|---:|---:|
+| \|H của HR − H ứng viên dán cùng JD\|, trung bình | 16,8 điểm | 0 |
+| Lệch lớn nhất | 47,7 điểm | 0 |
+| Top 5 của HR trùng top 5 phía ứng viên (trung bình) | 2,15/5 | 5/5 |
+
 ## Vấn đề của bản S6-T04 trước khi sửa
 
 | # | Vấn đề | Hậu quả |
