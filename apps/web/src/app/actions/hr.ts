@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { authErrorMessage } from "@/lib/auth-errors";
+import { isUuid } from "@/lib/cv";
 import { hrRequestErrorMessage, validateHrFields, type HrFields } from "@/lib/hr/hr-request";
 import {
   hrSaveJobErrorMessage,
@@ -10,6 +11,12 @@ import {
   type JdFormValues,
   type SaveJobAction,
 } from "@/lib/hr/jd-parse";
+import {
+  hrReviewErrorMessage,
+  isReviewStatus,
+  sanitizeReviewNote,
+} from "@/lib/hr/shortlist-export";
+import type { ReviewStatus } from "@/lib/hr/hr-rank";
 import { sendHrReviewEmail } from "@/lib/email/hr-review";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -213,5 +220,48 @@ export async function saveHrJobAction(input: {
     publicId: typeof out?.public_id === "string" ? out.public_id : "",
     skillsCount: typeof out?.skills === "number" ? out.skills : checked.args.p_skills.length,
     action: input.action,
+  };
+}
+
+export type ReviewHrCandidateResult =
+  | { ok: true; status: ReviewStatus; note: string | null; updatedAt: string | null }
+  | { ok: false; error: string };
+
+/** HR cập nhật trạng thái Mới/Shortlist/Loại và ghi chú cho đúng cặp (job_id, cv_id) (S6-T06). */
+export async function reviewHrCandidateAction(input: {
+  jobId: number;
+  cvId: string;
+  status: ReviewStatus;
+  note?: string | null;
+}): Promise<ReviewHrCandidateResult> {
+  if (!isSupabaseConfigured) {
+    return { ok: false, error: NOT_CONFIGURED.error! };
+  }
+  if (!Number.isSafeInteger(input.jobId) || input.jobId <= 0 || !isUuid(input.cvId)) {
+    return { ok: false, error: "Không tìm thấy ứng viên thuộc tin tuyển dụng này." };
+  }
+  if (!isReviewStatus(input.status)) {
+    return { ok: false, error: "Trạng thái đánh giá không hợp lệ." };
+  }
+  const checkedNote = sanitizeReviewNote(input.note);
+  if (!checkedNote.ok) return { ok: false, error: checkedNote.error };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.schema("api").rpc("hr_review_candidate", {
+    p_job_id: input.jobId,
+    p_cv_id: input.cvId,
+    p_status: input.status,
+    p_note: checkedNote.value,
+  });
+  if (error) return { ok: false, error: hrReviewErrorMessage(error) };
+
+  const out = data as { status?: string; note?: string | null; updated_at?: string | null } | null;
+  revalidatePath(`/hr/tin-tuyen-dung/${input.jobId}/ung-vien`);
+  revalidatePath(`/hr/tin-tuyen-dung/${input.jobId}/ung-vien/${input.cvId}`);
+  return {
+    ok: true,
+    status: isReviewStatus(out?.status) ? out.status : input.status,
+    note: typeof out?.note === "string" ? out.note : null,
+    updatedAt: typeof out?.updated_at === "string" ? out.updated_at : null,
   };
 }

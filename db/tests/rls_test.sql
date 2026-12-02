@@ -2216,6 +2216,62 @@ exception when insufficient_privilege then
 end $$;
 reset role;
 
+-- Test nhóm 18 (S6-T06, migration 0038): đánh giá Mới/Shortlist/Loại và ghi chú, cô lập theo JD/công ty
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+select api.hr_review_candidate(3, 'c1000000-0000-0000-0000-000000000001'::uuid, 'shortlist', '  Phù hợp kỹ năng Python  ');
+insert into results select 'S6-T06 hr_review_candidate: HR A đặt shortlist + trim note',
+  review_status || '|' || coalesce(review_note, ''), 'shortlist|Phù hợp kỹ năng Python'
+  from api.v_hr_ranked_candidates
+ where job_id = 3 and cv_id = 'c1000000-0000-0000-0000-000000000001'::uuid;
+do $$
+declare v_state text;
+begin
+  begin
+    perform api.hr_review_candidate(3, 'c1000000-0000-0000-0000-000000000001'::uuid, 'hired', null);
+    insert into results values ('S6-T06 hr_review_candidate: chặn trạng thái lạ', 'ok', '22023');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S6-T06 hr_review_candidate: chặn trạng thái lạ', v_state, '22023');
+  end;
+  -- CV thuộc job 3 nhưng thử review trên job khác (test.hr_job) của cùng công ty A → P0002
+  begin
+    perform api.hr_review_candidate(current_setting('test.hr_job')::bigint,
+                                    'c1000000-0000-0000-0000-000000000001'::uuid, 'rejected', null);
+    insert into results values ('S6-T06 hr_review_candidate: chặn review CV không thuộc JD hiện tại', 'ok', 'P0002');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S6-T06 hr_review_candidate: chặn review CV không thuộc JD hiện tại', v_state, 'P0002');
+  end;
+end $$;
+reset role;
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000c","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000b"}';
+do $$
+declare v_state text;
+begin
+  perform api.hr_review_candidate(3, 'c1000000-0000-0000-0000-000000000001'::uuid, 'rejected', 'Phá');
+  insert into results values ('S6-T06 hr_review_candidate: HR B không review được CV của A', 'ok', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-T06 hr_review_candidate: HR B không review được CV của A', v_state, 'P0002');
+end $$;
+reset role;
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+do $$
+declare v_state text;
+begin
+  perform api.hr_review_candidate(3, 'c1000000-0000-0000-0000-000000000001'::uuid, 'shortlist', null);
+  insert into results values ('S6-T06 hr_review_candidate: seeker bị chặn', 'ok', '42501');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S6-T06 hr_review_candidate: seeker bị chặn', v_state, '42501');
+end $$;
+reset role;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 

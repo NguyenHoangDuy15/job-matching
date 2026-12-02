@@ -70,6 +70,7 @@ export type RankedCandidateRow = {
 export type CandidateFilters = {
   minYears: number | null;
   requiredSkills: string[];
+  reviewStatus?: ReviewStatus | "all";
 };
 
 export function toNumeric(v: number | string | null | undefined): number | null {
@@ -107,6 +108,9 @@ export function filterAndSliceCandidates(
   topN: TopNOption,
 ): { filtered: RankedCandidateRow[]; visible: RankedCandidateRow[] } {
   const filtered = all.filter((c) => {
+    if (filters.reviewStatus && filters.reviewStatus !== "all" && c.review_status !== filters.reviewStatus) {
+      return false;
+    }
     if (filters.minYears !== null) {
       const yrs = toNumeric(c.years_exp);
       if (yrs === null || yrs < filters.minYears) return false;

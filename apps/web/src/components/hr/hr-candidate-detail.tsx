@@ -9,6 +9,7 @@ import {
   MinusCircle,
 } from "lucide-react";
 import Link from "next/link";
+import { HrCandidateReview } from "@/components/hr/hr-candidate-review";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { cvExtension } from "@/lib/cv";
@@ -112,6 +113,15 @@ export function HrCandidateDetail({
               </p>
             )}
           </section>
+
+          {/* S6-T06: Đánh giá Mới / Shortlist / Loại và ghi chú nội bộ */}
+          <HrCandidateReview
+            jobId={job.id}
+            cvId={candidate.cv_id}
+            initialStatus={review.status}
+            initialNote={review.note}
+            initialUpdatedAt={review.updated_at}
+          />
 
           {/* Bảng bằng chứng 3 nhóm: Thiếu / Yếu / Mạnh */}
           <section aria-label="Bảng bằng chứng kỹ năng 3 nhóm" className="grid gap-4">

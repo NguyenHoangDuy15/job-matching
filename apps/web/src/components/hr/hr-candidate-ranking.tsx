@@ -1,9 +1,18 @@
 "use client";
 
-import { AlertTriangle, FilterX, LoaderCircle, Sparkles, UploadCloud } from "lucide-react";
+import {
+  AlertTriangle,
+  Download,
+  FileSpreadsheet,
+  FilterX,
+  LoaderCircle,
+  Sparkles,
+  UploadCloud,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { reviewHrCandidateAction } from "@/app/actions/hr";
 import { browserAuth, MatchErrorBox } from "@/components/match/match-results";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -19,14 +28,23 @@ import {
   toNumeric,
   triggerHrRank,
   type RankedCandidateRow,
+  type ReviewStatus,
   type TopNOption,
 } from "@/lib/hr/hr-rank";
+import { REVIEW_STATUSES } from "@/lib/hr/shortlist-export";
 import type { MatchError } from "@/lib/match-errors";
 import { cn } from "@/lib/utils";
 
-// S6-T04 · US-25: Bảng xếp hạng ứng viên của HR.
+// S6-T04 + S6-T06 · US-25 / US-26: Bảng xếp hạng ứng viên, review Mới/Shortlist/Loại và xuất shortlist.
 // Tập kết quả đọc từ api.v_hr_ranked_candidates đúng 1 lần ở server;
-// đổi N (5/10/20/Tất cả) và lọc năm KN / kỹ năng bắt buộc chạy hoàn toàn tại client (0 request chấm mới).
+// đổi N (5/10/20/Tất cả) và lọc năm KN / kỹ năng / trạng thái chạy hoàn toàn tại client (0 request chấm mới).
+
+const STATUS_FILTER_OPTIONS: readonly { value: ReviewStatus | "all"; label: string }[] = [
+  { value: "all", label: "Tất cả" },
+  { value: "new", label: REVIEW_STATUS_LABEL.new },
+  { value: "shortlist", label: REVIEW_STATUS_LABEL.shortlist },
+  { value: "rejected", label: REVIEW_STATUS_LABEL.rejected },
+];
 
 export function HrCandidateRanking({
   jobId,
@@ -49,8 +67,34 @@ export function HrCandidateRanking({
   const [topN, setTopN] = useState<TopNOption>(10);
   const [minYearsText, setMinYearsText] = useState("");
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+  const [reviewFilter, setReviewFilter] = useState<ReviewStatus | "all">("all");
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, ReviewStatus>>({});
+  const [updatingCvId, setUpdatingCvId] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
   const [ranking, setRanking] = useState(false);
   const [rankError, setRankError] = useState<MatchError | null>(null);
+
+  const candidates = useMemo(
+    () =>
+      initialCandidates.map((c) => {
+        const overridden = statusOverrides[c.cv_id];
+        return overridden && overridden !== c.review_status
+          ? { ...c, review_status: overridden }
+          : c;
+      }),
+    [initialCandidates, statusOverrides],
+  );
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<ReviewStatus | "all", number> = {
+      all: candidates.length,
+      new: 0,
+      shortlist: 0,
+      rejected: 0,
+    };
+    for (const c of candidates) counts[c.review_status] += 1;
+    return counts;
+  }, [candidates]);
 
   const minYears = useMemo(() => {
     const raw = minYearsText.trim().replace(",", ".");
@@ -62,15 +106,16 @@ export function HrCandidateRanking({
   const { filtered, visible } = useMemo(
     () =>
       filterAndSliceCandidates(
-        initialCandidates,
-        { minYears, requiredSkills: selectedSkills },
+        candidates,
+        { minYears, requiredSkills: selectedSkills, reviewStatus: reviewFilter },
         topN,
       ),
-    [initialCandidates, minYears, selectedSkills, topN],
+    [candidates, minYears, selectedSkills, reviewFilter, topN],
   );
 
-  const hasFilters = minYears !== null || selectedSkills.length > 0;
-  const meta = initialCandidates[0] ?? null;
+  const hasFilters = minYears !== null || selectedSkills.length > 0 || reviewFilter !== "all";
+  const meta = candidates[0] ?? null;
+  const shortlistCount = statusCounts.shortlist;
 
   function toggleSkill(slug: string) {
     setSelectedSkills((prev) =>
@@ -81,6 +126,34 @@ export function HrCandidateRanking({
   function clearFilters() {
     setMinYearsText("");
     setSelectedSkills([]);
+    setReviewFilter("all");
+  }
+
+  async function handleQuickStatusChange(candidate: RankedCandidateRow, nextStatus: ReviewStatus) {
+    if (nextStatus === candidate.review_status || updatingCvId) return;
+    setReviewError(null);
+    setUpdatingCvId(candidate.cv_id);
+    setStatusOverrides((prev) => ({ ...prev, [candidate.cv_id]: nextStatus }));
+    try {
+      const res = await reviewHrCandidateAction({
+        jobId,
+        cvId: candidate.cv_id,
+        status: nextStatus,
+        note: candidate.review_note,
+      });
+      if (!res.ok) {
+        setStatusOverrides((prev) => {
+          const next = { ...prev };
+          delete next[candidate.cv_id];
+          return next;
+        });
+        setReviewError(res.error);
+        return;
+      }
+      router.refresh();
+    } finally {
+      setUpdatingCvId(null);
+    }
   }
 
   async function runRanking() {
@@ -124,10 +197,40 @@ export function HrCandidateRanking({
             )}
             {ranking
               ? "Đang chấm xếp hạng…"
-              : initialCandidates.length > 0
+              : candidates.length > 0
                 ? "Chấm lại toàn bộ CV"
                 : "Chấm & xếp hạng ứng viên"}
           </Button>
+          {candidates.length > 0 &&
+            (shortlistCount > 0 ? (
+              <>
+                <a
+                  href={`/hr/tin-tuyen-dung/${jobId}/ung-vien/xuat?dinh-dang=xlsx`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <FileSpreadsheet aria-hidden />
+                  Xuất Shortlist XLSX ({shortlistCount})
+                </a>
+                <a
+                  href={`/hr/tin-tuyen-dung/${jobId}/ung-vien/xuat?dinh-dang=csv`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <Download aria-hidden />
+                  CSV ({shortlistCount})
+                </a>
+              </>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled
+                title="Đặt ít nhất 1 ứng viên sang Shortlist để xuất danh sách"
+              >
+                <FileSpreadsheet aria-hidden />
+                Xuất Shortlist (0)
+              </Button>
+            ))}
           <Link href={`/hr/tin-tuyen-dung/${jobId}/tai-cv`} className={buttonVariants({ variant: "outline", size: "sm" })}>
             Tải lô CV
           </Link>
@@ -161,8 +264,14 @@ export function HrCandidateRanking({
 
       {rankError && <MatchErrorBox error={rankError} onRetry={() => void runRanking()} />}
 
+      {reviewError && (
+        <Alert variant="destructive">
+          <AlertDescription>{reviewError}</AlertDescription>
+        </Alert>
+      )}
+
       {/* Trạng thái rỗng trước khi chấm */}
-      {initialCandidates.length === 0 ? (
+      {candidates.length === 0 ? (
         <div className="grid justify-items-center gap-3 rounded-lg border-2 border-dashed p-10 text-center">
           <UploadCloud className="size-8 text-muted-foreground" aria-hidden />
           <p className="font-medium">
@@ -206,8 +315,23 @@ export function HrCandidateRanking({
                 ))}
               </div>
               <span className="text-xs text-muted-foreground tabular-nums">
-                Đang hiện {visible.length} / {filtered.length} ứng viên phù hợp bộ lọc (tổng {initialCandidates.length} đã chấm)
+                Đang hiện {visible.length} / {filtered.length} ứng viên phù hợp bộ lọc (tổng {candidates.length} đã chấm)
               </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lọc theo trạng thái đánh giá">
+              <span className="mr-1 text-xs font-medium text-muted-foreground">Trạng thái:</span>
+              {STATUS_FILTER_OPTIONS.map((opt) => (
+                <Button
+                  key={opt.value}
+                  type="button"
+                  size="xs"
+                  variant={reviewFilter === opt.value ? "default" : "outline"}
+                  onClick={() => setReviewFilter(opt.value)}
+                >
+                  {opt.label} ({statusCounts[opt.value]})
+                </Button>
+              ))}
             </div>
 
             <div className="grid gap-3 md:grid-cols-[12rem_minmax(0,1fr)]">
@@ -267,12 +391,12 @@ export function HrCandidateRanking({
             <div className="grid justify-items-center gap-2 rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
               <p>Không có ứng viên nào đáp ứng bộ lọc hiện tại.</p>
               <Button type="button" variant="outline" size="xs" onClick={clearFilters}>
-                Xóa bộ lọc để xem lại {initialCandidates.length} ứng viên
+                Xóa bộ lọc để xem lại {candidates.length} ứng viên
               </Button>
             </div>
           ) : (
             <div className="overflow-x-auto rounded-lg border">
-              <table className="w-full min-w-[780px] text-sm">
+              <table className="w-full min-w-[820px] text-sm">
                 <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 font-medium">#</th>
@@ -291,6 +415,7 @@ export function HrCandidateRanking({
                   {visible.map((c) => {
                     const yrs = toNumeric(c.years_exp);
                     const detailHref = `/hr/tin-tuyen-dung/${jobId}/ung-vien/${c.cv_id}`;
+                    const busy = updatingCvId === c.cv_id;
                     return (
                       <tr key={c.cv_id} className="border-t">
                         <td className="px-3 py-2.5 font-medium tabular-nums text-muted-foreground">{c.rank}</td>
@@ -305,6 +430,11 @@ export function HrCandidateRanking({
                             {c.explanation && (
                               <span className="text-xs text-muted-foreground">{c.explanation}</span>
                             )}
+                            {c.review_note && (
+                              <span className="line-clamp-1 text-xs text-foreground/80">
+                                Ghi chú: {c.review_note}
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="px-3 py-2.5 text-right font-semibold tabular-nums">
@@ -318,14 +448,27 @@ export function HrCandidateRanking({
                           {yrs !== null ? `${yrs.toLocaleString("vi-VN")} năm` : "—"}
                         </td>
                         <td className="px-3 py-2.5 whitespace-nowrap">
-                          <span
-                            className={cn(
-                              "inline-flex rounded-full px-2 py-0.5 text-xs font-medium",
-                              REVIEW_STATUS_CLASS[c.review_status],
-                            )}
-                          >
-                            {REVIEW_STATUS_LABEL[c.review_status]}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              aria-label={`Trạng thái đánh giá của ${c.display_name}`}
+                              value={c.review_status}
+                              disabled={busy}
+                              onChange={(e) =>
+                                void handleQuickStatusChange(c, e.target.value as ReviewStatus)
+                              }
+                              className={cn(
+                                "h-7 rounded-full border border-transparent px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60",
+                                REVIEW_STATUS_CLASS[c.review_status],
+                              )}
+                            >
+                              {REVIEW_STATUSES.map((st) => (
+                                <option key={st} value={st} className="bg-background text-foreground">
+                                  {REVIEW_STATUS_LABEL[st]}
+                                </option>
+                              ))}
+                            </select>
+                            {busy && <LoaderCircle className="size-3.5 animate-spin text-muted-foreground" aria-hidden />}
+                          </div>
                         </td>
                         <td className="px-3 py-2.5 text-right whitespace-nowrap">
                           <Link
