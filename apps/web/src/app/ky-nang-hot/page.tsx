@@ -3,6 +3,7 @@ import { PageShell } from "@/components/home-cards";
 import { HotFilters } from "@/components/skills/hot-filters";
 import { HotList } from "@/components/skills/hot-list";
 import { PairsBlock } from "@/components/skills/pairs-block";
+import { ScrollOnChange } from "@/components/skills/scroll-on-change";
 import { TrendChart } from "@/components/skills/trend-chart";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -118,7 +119,8 @@ export default async function SkillHotPage({ searchParams }: PageProps<"/ky-nang
               )}
             </section>
 
-            <section aria-label="Xu hướng kỹ năng" className="grid content-start gap-3 rounded-lg border p-4 lg:sticky lg:top-4 lg:self-start">
+            <section aria-label="Xu hướng kỹ năng" className="grid scroll-mt-4 content-start gap-3 rounded-lg border p-4 lg:sticky lg:top-4 lg:self-start">
+              <ScrollOnChange id="ky-nang-hot" value={params.skill} />
               {selected ? (
                 <>
                   <TrendChart series={series} skill={selectedName} family={family.name} />
