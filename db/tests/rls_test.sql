@@ -1539,6 +1539,51 @@ exception when insufficient_privilege then
 end $$;
 reset role;
 
+-- (S7-H01, migration 0036) Địa phương & lương: số biết trước, nhóm nghề riêng 9.
+--   Đà Nẵng (48): 25 tin lương 10, 11, …, 34 triệu (min = max) + 5 tin không ghi lương
+--     → n_open 30, có lương 25, ghi lương 83,33%, P25 / P50 / P75 = 16 / 22 / 28 triệu
+--       (percentile_cont: vị trí 1 + p × 24 → giá trị thứ 7, 13, 19).
+--     Thêm 1 tin đã đóng và 1 tin hết hạn ở Đà Nẵng có lương: không được đếm.
+--   Hải Phòng (31): 18 tin có cả min/max + 1 tin chỉ ghi "từ" → 19 tin có lương < 20 → ẩn P25–P75.
+insert into ref.job_families (id, name) values (9, 'Test S6-H01') on conflict (id) do nothing;
+insert into core.jobs (title, title_norm, company_id, job_family_id, apply_url, salary_min_vnd, salary_max_vnd)
+select 'S7-H01 DN ' || g, 's7-h01 dn ' || g, 1, 9, 'https://example.com/s7h01/dn/' || g, (9 + g) * 1000000, (9 + g) * 1000000
+  from generate_series(1, 25) g;
+insert into core.jobs (title, title_norm, company_id, job_family_id, apply_url)
+select 'S7-H01 DN khong luong ' || g, 's7-h01 dn khong luong ' || g, 1, 9, 'https://example.com/s7h01/dn0/' || g
+  from generate_series(1, 5) g;
+insert into core.jobs (title, title_norm, company_id, job_family_id, apply_url, salary_min_vnd, salary_max_vnd, status, closed_at, close_reason)
+values ('S7-H01 DN da dong', 's7-h01 dn da dong', 1, 9, 'https://example.com/s7h01/dong', 90000000, 90000000, 'closed', now(), 'gone');
+insert into core.jobs (title, title_norm, company_id, job_family_id, apply_url, salary_min_vnd, salary_max_vnd, valid_through)
+values ('S7-H01 DN het han', 's7-h01 dn het han', 1, 9, 'https://example.com/s7h01/hethan', 90000000, 90000000, current_date - 1);
+insert into core.jobs (title, title_norm, company_id, job_family_id, apply_url, salary_min_vnd, salary_max_vnd)
+select 'S7-H01 HP ' || g, 's7-h01 hp ' || g, 1, 9, 'https://example.com/s7h01/hp/' || g, 15000000, 25000000
+  from generate_series(1, 18) g;
+insert into core.jobs (title, title_norm, company_id, job_family_id, apply_url, salary_min_vnd)
+values ('S7-H01 HP chi tu', 's7-h01 hp chi tu', 1, 9, 'https://example.com/s7h01/hp-tu', 20000000);
+insert into core.job_locations (job_id, province_code)
+select id, case when title like 'S7-H01 DN%' then 48 else 31 end from core.jobs where title like 'S7-H01 %';
+select mart.refresh_region_salary(current_date);
+insert into results select 'region_salary Đà Nẵng: n 30, có lương 25, 83,33%, P25/P50/P75 16/22/28 triệu',
+  n_open || '|' || n_with_salary || '|' || disclosure_rate_pct || '|' || p25_vnd || '|' || p50_vnd || '|' || p75_vnd,
+  '30|25|83.33|16000000|22000000|28000000'
+  from mart.region_salary where snapshot_date = current_date and province_code = 48 and job_family_id = 9;
+insert into results select 'region_salary Hải Phòng: 19 tin có lương (gồm tin chỉ ghi "từ") → ẩn lương',
+  n_with_salary || '|' || (p25_vnd is null and p50_vnd is null and p75_vnd is null), '19|true'
+  from mart.region_salary where snapshot_date = current_date and province_code = 31 and job_family_id = 9;
+set role anon;
+insert into results select 'anon đọc api.v_region_salary (tên tỉnh, P50)', province || '|' || p50_vnd, 'Đà Nẵng|22000000'
+  from api.v_region_salary where province_code = 48 and job_family_id = 9;
+do $$ begin
+  perform mart.refresh_region_salary(current_date);
+  insert into results values ('anon không chạy được refresh_region_salary', 'chạy được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('anon không chạy được refresh_region_salary', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+delete from core.jobs where title like 'S7-H01 %';
+delete from mart.region_salary where job_family_id = 9;
+
 -- (S6-H03, migration 0030) Kỹ năng hay đi cùng: ví dụ DoD lift 6,25.
 --   N = 100 tin đang mở (tin sẵn có của file test + tin đệm cho đủ 100), 16 tin cần A, 10 trong số đó cần B:
 --   lift(A, B) = 10 × 100 / (16 × 10) = 6,25. C có ở 9 tin chung với A và B → dưới ngưỡng 10, không có dòng.
