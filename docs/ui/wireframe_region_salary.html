@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Wireframe Địa phương &amp; lương (S6-H09)</title>
+<!--
+  S6-H09 · US-28 · cho S7-H02 (trang), S7-H04 (điện thoại).
+  Xuất PNG: Edge headless, cửa sổ 1640 × chiều cao body
+  msedge --headless --disable-gpu --hide-scrollbars --window-size=1640,1656 --screenshot=wireframe_region_salary.png file:///…/wireframe_region_salary.html
+-->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1640px; height: 1656px; padding: 24px; background: #fff;
+         font: 13px/1.35 "Segoe UI", Arial, sans-serif; color: #222; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  .sub { margin: 0 0 16px; color: #666; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .frame { border: 2px solid #333; border-radius: 8px; display: flex; flex-direction: column; overflow: hidden; }
+  .wide { grid-column: 1 / -1; }
+  .frame > .title { background: #333; color: #fff; padding: 6px 12px; font-weight: 600; font-size: 14px; }
+  .url { background: #eee; border-bottom: 1px solid #ccc; padding: 3px 12px; font: 12px Consolas, monospace; color: #555; }
+  .nav { display: flex; align-items: center; gap: 14px; padding: 7px 14px; border-bottom: 1px solid #bbb; }
+  .nav .logo { font-weight: 700; margin-right: 10px; } .nav .on { font-weight: 700; text-decoration: underline; }
+  .nav .sp { flex: 1; } .nav .user { border: 1px solid #999; border-radius: 14px; padding: 2px 10px; }
+  .main { flex: 1; padding: 12px 16px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+  .api { border-top: 1px dashed #999; padding: 5px 12px; font: 12px Consolas, monospace; color: #444; background: #fafafa; }
+  h2 { margin: 0; font-size: 16px; } h3 { margin: 0 0 3px; font-size: 13px; }
+  .box { border: 1px solid #999; border-radius: 4px; padding: 8px; }
+  .muted { color: #777; } .small { font-size: 11px; }
+  .btn { white-space: nowrap; display: inline-block; border: 1px solid #333; border-radius: 4px; padding: 3px 10px; background: #fff; }
+  .btn.pri { background: #333; color: #fff; }
+  .input { border: 1px solid #999; border-radius: 4px; padding: 4px 8px; background: #fff; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .note { background: #fff7cc; border: 1px solid #e0c64a; border-radius: 4px; padding: 5px 8px; font-size: 12px; }
+  .tag { display: inline-block; border: 1px solid #999; border-radius: 3px; padding: 0 6px; font-size: 11px; background: #f3f3f3; }
+  .stat { border: 1px solid #999; border-radius: 6px; padding: 8px 10px; flex: 1; }
+  .stat b { display: block; font-size: 22px; }
+  /* thanh xếp hạng theo số tin */
+  .rank { display: grid; grid-template-columns: 22px 130px 1fr 64px; gap: 4px 8px; align-items: center; font-size: 12px; }
+  .rank .n { text-align: right; color: #777; }
+  .bar { height: 10px; border-radius: 0 5px 5px 0; background: #555; }
+  .track { height: 10px; background: #eee; border-radius: 5px; overflow: hidden; }
+  /* hộp lương: khoảng P25–P75 + vạch P50 trên trục 0–60 triệu */
+  .sal { display: grid; grid-template-columns: 130px 1fr 150px; gap: 8px 10px; align-items: center; font-size: 12px; }
+  .axis { position: relative; height: 22px; }
+  .axis .line { position: absolute; left: 0; right: 0; top: 10px; height: 1px; background: #ccc; }
+  .axis .iqr { position: absolute; top: 4px; height: 14px; background: #bbb; border-radius: 3px; }
+  .axis .med { position: absolute; top: 1px; width: 3px; height: 20px; background: #222; border-radius: 2px; }
+  .ticks { display: flex; justify-content: space-between; font-size: 10px; color: #777; }
+  .hidden-sal { color: #999; font-style: italic; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { border: 1px solid #bbb; padding: 3px 6px; text-align: left; }
+  th { background: #eee; }
+  .phone { width: 375px; border: 2px solid #333; border-radius: 22px; overflow: hidden; align-self: center; }
+  .phone .bar-top { background: #333; height: 18px; }
+  .phone .content { padding: 10px; display: grid; gap: 8px; font-size: 12px; }
+  .chips { display: flex; gap: 5px; overflow: hidden; white-space: nowrap; }
+  .chip { border: 1px solid #666; border-radius: 12px; padding: 1px 8px; font-size: 11px; }
+  .chip.on { background: #333; color: #fff; border-color: #333; }
+  .flow { display: flex; align-items: stretch; gap: 6px; }
+  .flow .st { flex: 1; border: 1px solid #333; border-radius: 4px; padding: 5px 7px; font-size: 12px; }
+  .flow .ar { align-self: center; font-size: 16px; color: #555; }
+  ol, ul { margin: 4px 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<h1>Wireframe Địa phương &amp; lương: số tin theo tỉnh, khoảng lương P25–P75</h1>
+<p class="sub">S6-H09 · US-28 · Cho S7-H02 (trang), S7-H04 (điện thoại) · Công khai như Kỹ năng hot (số liệu tổng hợp) · Số trên hình lấy từ dữ liệu thật 02/12 (1.564 tin đang mở có địa điểm) · Dữ liệu: api.v_region_salary (S7-H01, migration 0036).</p>
+
+<div class="grid">
+
+  <!-- 1. Trang desktop -->
+  <div class="frame wide" style="height:560px">
+    <div class="title">1 · Trang Địa phương &amp; lương — S7-H02 · US-28</div>
+    <div class="url">/dia-phuong-luong?nhom=0 (lọc nhóm nghề nằm trên URL như Kỹ năng hot)</div>
+    <div class="nav"><span class="logo">JobMatch</span><span>Việc làm</span><span>Việc phù hợp</span><span>Kỹ năng hot</span><span class="on">Địa phương &amp; lương</span><span class="sp"></span><span class="user">minh@… · Người tìm việc ▾</span></div>
+    <div class="main">
+      <div class="row" style="align-items:end; gap:16px">
+        <h2 style="flex:1">Việc IT theo tỉnh và mức lương</h2>
+        <div>Nhóm nghề<br><div class="input" style="width:200px">Mọi nhóm nghề ▾</div></div>
+      </div>
+      <div class="row" style="gap:10px">
+        <div class="stat">Tin đang mở có địa điểm<b>1.556</b><span class="small muted">8 tin không ghi tỉnh không tính</span></div>
+        <div class="stat">Tỉnh có tin<b>23 / 34</b><span class="small muted">93% tin ở Hà Nội và TP. Hồ Chí Minh</span></div>
+        <div class="stat">Tin có ghi lương<b>45%</b><span class="small muted">lương tháng, USD đã quy đổi VND</span></div>
+        <div class="stat">Lương giữa (P50), Hà Nội<b>21,5 tr</b><span class="small muted">TP.HCM 16,5 tr · Đà Nẵng 17,5 tr</span></div>
+      </div>
+      <div class="row" style="align-items:start; gap:18px">
+        <div class="box" style="flex:1">
+          <h3>Số tin đang mở theo tỉnh</h3>
+          <div class="rank">
+            <span class="n">1</span><b>Hà Nội</b><div class="track"><div class="bar" style="width:100%"></div></div><span class="n">824 tin</span>
+            <span class="n">2</span><b>TP. Hồ Chí Minh</b><div class="track"><div class="bar" style="width:76%"></div></div><span class="n">630 tin</span>
+            <span class="n">3</span><b>Đà Nẵng</b><div class="track"><div class="bar" style="width:5.5%"></div></div><span class="n">45 tin</span>
+            <span class="n">4</span><span>Hải Phòng</span><div class="track"><div class="bar" style="width:2.7%"></div></div><span class="n">22 tin</span>
+            <span class="n">5</span><span>Bắc Ninh</span><div class="track"><div class="bar" style="width:1.7%"></div></div><span class="n">14 tin</span>
+            <span class="n">6</span><span>Đồng Nai</span><div class="track"><div class="bar" style="width:1.5%"></div></div><span class="n">12 tin</span>
+          </div>
+          <div class="row small" style="margin-top:6px"><span class="btn">▸ 17 tỉnh khác · 48 tin</span><span class="muted">bấm để mở; 11 tỉnh chưa có tin không hiện</span></div>
+        </div>
+        <div class="box" style="flex:1.15">
+          <h3>Lương tháng theo tỉnh (triệu đồng)</h3>
+          <div class="sal">
+            <span></span><div class="ticks"><span>0</span><span>15</span><span>30</span><span>45</span><span>60+</span></div><span></span>
+            <b>Hà Nội</b>
+            <div class="axis"><div class="line"></div><div class="iqr" style="left:25%; width:29.2%"></div><div class="med" style="left:35.8%"></div></div>
+            <span>15 – <b>21,5</b> – 32,5 tr · 393 tin</span>
+            <b>TP. Hồ Chí Minh</b>
+            <div class="axis"><div class="line"></div><div class="iqr" style="left:19.2%; width:33.8%"></div><div class="med" style="left:27.5%"></div></div>
+            <span>11,5 – <b>16,5</b> – 31,8 tr · 254 tin</span>
+            <b>Đà Nẵng</b>
+            <div class="axis"><div class="line"></div><div class="iqr" style="left:16.7%; width:68.2%"></div><div class="med" style="left:29.2%"></div></div>
+            <span>10 – <b>17,5</b> – 50,9 tr · 25 tin</span>
+            <span>Hải Phòng</span><span class="hidden-sal">chưa đủ 20 tin có lương (11 tin) để tính</span><span></span>
+          </div>
+          <p class="small muted" style="margin:6px 0 0">Thanh xám = một nửa số tin có lương nằm trong khoảng này (P25–P75); vạch đen = lương giữa (P50). Rê chuột: P25 / P50 / P75 và số tin có lương. Tỉnh dưới 20 tin có lương: chỉ hiện số tin.</p>
+        </div>
+      </div>
+      <div class="note">Lương theo tin tuyển dụng có ghi lương (45% tin), lấy giữa khoảng "15 – 25 triệu"; không phải lương thực nhận. Ít tin thì khoảng lương rộng (Đà Nẵng 25 tin: 10 – 50,9 tr).</div>
+    </div>
+    <div class="api">api.v_region_salary: province, region, job_family, n_open, n_with_salary, disclosure_rate_pct, p25_vnd, p50_vnd, p75_vnd (null khi &lt; 20) · ngày mới nhất</div>
+  </div>
+
+  <!-- 2. Chi tiết một tỉnh -->
+  <div class="frame" style="height:470px">
+    <div class="title">2 · Bấm một tỉnh: chi tiết theo nhóm nghề — S7-H02</div>
+    <div class="url">/dia-phuong-luong?tinh=1 (khung bên phải / dưới danh sách, không đổi trang)</div>
+    <div class="main">
+      <div class="row"><h2 style="flex:1">Hà Nội</h2><span class="btn">Xem 824 việc ở Hà Nội →</span></div>
+      <div class="small muted">824 tin đang mở · 48% ghi lương · lương giữa 21,5 tr</div>
+      <table>
+        <tr><th>Nhóm nghề</th><th>Tin</th><th>Có lương</th><th>P25 – P50 – P75 (tr)</th></tr>
+        <tr><td>Product / BA / Khác</td><td>520</td><td>246</td><td>13 – 20 – 30</td></tr>
+        <tr><td>DevOps &amp; Cloud</td><td>74</td><td>35</td><td>18 – 25 – 38</td></tr>
+        <tr><td>Backend</td><td>70</td><td>34</td><td>20 – 28 – 40</td></tr>
+        <tr><td>QA / Tester</td><td>55</td><td>27</td><td>14 – 19 – 27</td></tr>
+        <tr><td>Data &amp; AI</td><td>48</td><td>21</td><td>20 – 30 – 45</td></tr>
+        <tr><td>Fullstack</td><td>30</td><td class="muted">14</td><td class="hidden-sal">chưa đủ 20 tin có lương</td></tr>
+        <tr><td>Mobile, Frontend</td><td>27</td><td class="muted">…</td><td class="hidden-sal">chưa đủ 20 tin có lương</td></tr>
+      </table>
+      <div class="small muted">Số trong bảng nhóm nghề là minh họa (chưa có view theo tỉnh × nhóm trên Supabase lúc vẽ). "Xem việc" mở /viec-lam?tinh=1 (trang Việc làm đã có lọc tỉnh).</div>
+    </div>
+    <div class="api">api.v_region_salary where province_code = 1 (mọi job_family_id)</div>
+  </div>
+
+  <!-- 3. Điện thoại -->
+  <div class="frame" style="height:470px">
+    <div class="title">3 · Trên điện thoại 375 px — S7-H04</div>
+    <div class="main" style="flex-direction:row; gap:16px; align-items:start">
+      <div class="phone">
+        <div class="bar-top"></div>
+        <div class="content">
+          <b style="font-size:14px">Việc IT theo tỉnh và mức lương</b>
+          <div class="chips"><span class="chip on">Mọi nhóm</span><span class="chip">Backend</span><span class="chip">Frontend</span><span class="chip">Data &amp; AI</span><span class="chip">…</span></div>
+          <div class="small muted">1.556 tin · 23/34 tỉnh · 45% ghi lương</div>
+          <div class="box" style="display:grid; gap:4px">
+            <div class="row"><b style="flex:1">Hà Nội</b><span>824 tin</span></div>
+            <div class="track"><div class="bar" style="width:100%"></div></div>
+            <div class="axis" style="height:16px"><div class="line" style="top:7px"></div><div class="iqr" style="left:25%; width:29%; top:2px; height:12px"></div><div class="med" style="left:36%; height:16px; top:0"></div></div>
+            <div class="small">Lương 15 – <b>21,5</b> – 32,5 tr</div>
+          </div>
+          <div class="box" style="display:grid; gap:4px">
+            <div class="row"><b style="flex:1">TP. Hồ Chí Minh</b><span>630 tin</span></div>
+            <div class="track"><div class="bar" style="width:76%"></div></div>
+            <div class="small">Lương 11,5 – <b>16,5</b> – 31,8 tr</div>
+          </div>
+          <div class="box" style="display:grid; gap:4px">
+            <div class="row"><span style="flex:1">Hải Phòng</span><span>22 tin</span></div>
+            <div class="small hidden-sal">chưa đủ 20 tin có lương</div>
+          </div>
+          <span class="btn" style="text-align:center">▸ 17 tỉnh khác · 48 tin</span>
+        </div>
+      </div>
+      <ul class="small" style="flex:1">
+        <li>Một cột: mỗi tỉnh một thẻ, số tin + thanh, dưới là khoảng lương.</li>
+        <li>Không có hover: in thẳng P25 – P50 – P75 dưới thanh.</li>
+        <li>Nhóm nghề thành dải chip cuộn ngang (thay ô chọn).</li>
+        <li>Bấm thẻ tỉnh: mở bảng nhóm nghề ngay dưới thẻ (không popup).</li>
+        <li>Không tràn ngang ở 375 px (AC US-35).</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 4. Trạng thái -->
+  <div class="frame" style="height:250px">
+    <div class="title">4 · Trạng thái và quy tắc ẩn</div>
+    <div class="main">
+      <ul>
+        <li><b>&lt; 20 tin có lương</b> (theo tỉnh × nhóm nghề): ẩn P25–P75, ghi "chưa đủ 20 tin có lương (n tin)". Số tin vẫn hiện.</li>
+        <li><b>Tỉnh 0 tin</b>: không hiện trong danh sách; câu "11 tỉnh chưa có tin IT đang mở" dưới danh sách.</li>
+        <li><b>Lọc nhóm nghề</b> làm số nhỏ đi (Data &amp; AI: 101 tin cả nước) → có thể không tỉnh nào đủ 20 tin có lương: hiện "Nhóm này chưa đủ tin có lương để so theo tỉnh".</li>
+        <li><b>Chưa có số liệu / lỗi đọc</b>: khung thông báo như Kỹ năng hot. <b>Đang tải</b>: thanh xám giữ chỗ.</li>
+      </ul>
+    </div>
+    <div class="api">quy tắc 20 tin nằm ở mart.refresh_region_salary (0036), web chỉ đọc null</div>
+  </div>
+
+  <!-- 5. Quyết định bản đồ -->
+  <div class="frame" style="height:250px">
+    <div class="title">5 · Vì sao thanh xếp hạng, không phải bản đồ (AC: "bản đồ nếu đủ phủ")</div>
+    <div class="main">
+      <table>
+        <tr><th>Số liệu 02/12</th><th>Ý nghĩa cho bản đồ tô màu</th></tr>
+        <tr><td>23 / 34 tỉnh có tin, 11 tỉnh trống</td><td>1/3 bản đồ không có màu</td></tr>
+        <tr><td>Hà Nội 824 + TP.HCM 630 = 93% tin</td><td>hai chấm đậm, mọi tỉnh khác gần như cùng một màu nhạt</td></tr>
+        <tr><td>Tỉnh thứ 4 (Hải Phòng) chỉ 22 tin</td><td>khó so các tỉnh nhỏ với nhau</td></tr>
+        <tr><td>Chỉ 3 tỉnh đủ 20 tin có lương</td><td>lương không vẽ được lên bản đồ</td></tr>
+      </table>
+      <div class="small">Thanh ngang so độ lớn chính xác hơn màu, đọc được tên tỉnh, dùng được trên điện thoại. Xem lại khi kho tin phủ đều hơn.</div>
+    </div>
+  </div>
+
+  <!-- 6. Luồng + câu hỏi -->
+  <div class="frame wide" style="height:200px">
+    <div class="title">6 · Luồng dữ liệu và câu hỏi cần chốt</div>
+    <div class="main">
+      <div class="flow">
+        <div class="st"><b>Crawl</b><br>core.jobs + core.job_locations (34 tỉnh mới), lương VND/tháng</div><span class="ar">→</span>
+        <div class="st"><b>mart.refresh_region_salary</b><br>pg_cron 3:20 hằng ngày · ẩn lương &lt; 20 tin</div><span class="ar">→</span>
+        <div class="st"><b>api.v_region_salary</b><br>ngày mới nhất · công khai</div><span class="ar">→</span>
+        <div class="st"><b>Trang /dia-phuong-luong</b><br>thanh số tin + hộp lương + chi tiết tỉnh</div><span class="ar">→</span>
+        <div class="st"><b>/viec-lam?tinh=</b><br>xem việc của tỉnh</div>
+      </div>
+      <div class="row" style="align-items:start; gap:16px">
+        <ol class="small" style="flex:1">
+          <li><b>Cả nhóm:</b> đồng ý bỏ bản đồ (mục 5), dùng thanh xếp hạng + hộp lương? Menu: thêm mục "Địa phương &amp; lương" cạnh "Kỹ năng hot"?</li>
+          <li><b>Cả nhóm:</b> có hiện thêm "Làm từ xa" như một dòng riêng (tin remote không có tỉnh, hiện không tính) không?</li>
+        </ol>
+        <ol class="small" start="3" style="flex:1">
+          <li><b>Duy / Tùng:</b> lương "thỏa thuận" và lương theo năm / giờ đã loại khi crawl chưa (dữ liệu 02/12 không thấy số lạ)?</li>
+          <li><b>Tùng:</b> chạy migration 0036 và db/tests/region_salary_check.sql để có số thật cho trang (khung 2 đang là minh họa).</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
