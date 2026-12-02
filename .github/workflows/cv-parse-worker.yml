@@ -1,0 +1,90 @@
+# Worker đọc lô CV ứng viên của HR (S6-D06, US-24): rút sạch hàng đợi pgmq cv_parse.
+# Mỗi CV: tải file từ bucket cvs → đọc + che PII + kỹ năng → cắt đoạn + vector (Workers AI) → ghi
+# app.cvs / app.cv_skills / app.cv_chunks (scripts/run_cv_parse_worker.py, src/batch/cv_worker.py).
+#
+# Chạy bằng GitHub Actions như crawl và dọn CV (nhóm không dùng GCP; script deploy Cloud Run của
+# S6-T02 không dùng). Ba cách kích hoạt:
+#   1. API gọi ngay khi HR tải xong lô / bấm "Thử lại": POST /hr/cv-batches/{id}/process
+#      (src/api/cv_batch.py, cần GITHUB_DISPATCH_TOKEN trên Render) → AC "50 CV ≤ 60 giây".
+#   2. Bấm tay: Actions → cv-parse-worker → Run workflow.
+#   3. Lịch 5 phút một lần: dọn CV còn sót (API chưa cấu hình token, gọi lỗi, CV thử lại).
+#      Hàng đợi rỗng thì thoát ngay, không nạp mô hình.
+# Cần secret (Settings → Secrets and variables → Actions):
+#   DATABASE_URL               chuỗi Session pooler của Supabase (đã có)
+#   SUPABASE_URL               https://<ref>.supabase.co
+#   SUPABASE_SERVICE_ROLE_KEY  khóa service_role (Project Settings → API)
+#   CF_ACCOUNT_ID, CF_API_TOKEN  Workers AI bge-m3 (đã có)
+name: cv-parse-worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Lý do chạy (API ghi mã lô)"
+        required: false
+        default: "chạy tay"
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  contents: read
+
+# Một lượt tại một thời điểm; lượt gọi thêm trong lúc đang chạy xếp hàng (tối đa 1 lượt chờ), vì
+# mỗi lượt rút sạch cả hàng đợi.
+concurrency:
+  group: cv-parse-worker
+  cancel-in-progress: false
+
+jobs:
+  parse:
+    # Bản fork không chạy (không có secret của nhóm).
+    if: github.repository == 'NguyenHoangDuy15/job-matching'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+      # BLAS 1 luồng: song song đã nằm ở tiến trình đọc CV (--workers = số vCPU của runner)
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - name: Cài thư viện (không cài nhóm dev)
+        run: uv sync --locked --no-dev
+
+      - name: Kiểm secret
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          missing=""
+          for k in DATABASE_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY CF_ACCOUNT_ID CF_API_TOKEN; do
+            if [ -z "${!k}" ]; then missing="$missing $k"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Thiếu secret:$missing"
+            exit 1
+          fi
+          case "$DATABASE_URL" in
+            *@db.*.supabase.co*)
+              echo "::error::DATABASE_URL đang là Direct connection (chỉ IPv6, runner GitHub không kết nối được). Dùng chuỗi Session pooler."
+              exit 1 ;;
+          esac
+          echo "Lý do: ${{ github.event.inputs.reason || github.event_name }}"
+
+      - name: Đọc lô CV trong hàng đợi
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          EMBEDDER: workers_ai
+        run: |
+          uv run --no-dev python scripts/run_cv_parse_worker.py --once --skip-if-empty \
+            --batch-size 10 --vt 120 --parse-timeout 60

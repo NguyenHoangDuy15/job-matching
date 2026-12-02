@@ -14,9 +14,13 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import sys
 import time
+from pathlib import Path
 
 import psycopg
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from api.worker import ParsePool
 from batch.cv_worker import (
@@ -73,6 +77,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Giới hạn tổng số message xử lý trong một lượt chạy",
     )
     p.add_argument(
+        "--skip-if-empty",
+        action="store_true",
+        help="Hàng đợi rỗng thì thoát ngay, không nạp mô hình (lượt chạy theo lịch của workflow)",
+    )
+    p.add_argument(
         "--once",
         action="store_true",
         help="Xử lý hết hàng đợi hiện có rồi thoát (chế độ Cloud Run Job)",
@@ -84,6 +93,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Thời gian nghỉ giữa các lần poll khi không bật --once",
     )
     return p.parse_args(argv)
+
+
+def queue_size(db_url: str, queue: str) -> int:
+    """Số message trong hàng đợi pgmq (kể cả đang ẩn vì có worker khác giữ)."""
+    if not queue.replace("_", "").isalnum():
+        raise ValueError("tên hàng đợi không hợp lệ")
+    with psycopg.connect(db_url) as conn:
+        return int(conn.execute(f"select count(*) from pgmq.q_{queue}").fetchone()[0])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -102,6 +119,10 @@ def main(argv: list[str] | None = None) -> int:
         batch_size=args.batch_size,
         workers=workers,
     )
+    if args.skip_if_empty and queue_size(db_url, args.queue) == 0:
+        log.info("cv_worker_skip queue=%s empty", args.queue)
+        return 0
+
     embedder = embedder_from_env()
     if embedder is None:
         log.error("Thiếu cấu hình embedder (CF_ACCOUNT_ID, CF_API_TOKEN hoặc EMBEDDER=fake).")

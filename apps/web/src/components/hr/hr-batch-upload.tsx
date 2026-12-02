@@ -27,6 +27,7 @@ import {
   prepareBatchFiles,
   runWithConcurrency,
 } from "@/lib/hr/cv-batch";
+import { requestCvParse } from "@/lib/hr/cv-parse-trigger";
 import { JOB_STATUS_CLASS, JOB_STATUS_LABEL, type JobUiStatus } from "@/lib/hr/my-jobs";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -356,6 +357,8 @@ export function HrBatchUpload({
       await runWithConcurrency(targets, BATCH_CONCURRENCY, (item) =>
         uploadSingle(item, activeBatchId!, activeOrgId!, token),
       );
+      // S6-D06: báo worker đọc lô chạy ngay; lỗi không chặn (lượt chạy định kỳ 5 phút sẽ xử lý)
+      void requestCvParse(activeBatchId, token);
     } finally {
       setUploading(false);
     }

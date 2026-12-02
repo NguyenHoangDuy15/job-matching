@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from api.cv import router as cv_router
+from api.cv_batch import router as cv_batch_router
 from api.hr_rank import router as hr_rank_router
 from api.jd_parse import router as jd_parse_router
 from api.match import router as match_router
@@ -83,6 +84,7 @@ app.include_router(match_router)
 app.include_router(match_single_router)
 app.include_router(hr_rank_router)
 app.include_router(jd_parse_router)
+app.include_router(cv_batch_router)
 
 
 @app.exception_handler(HTTPException)
