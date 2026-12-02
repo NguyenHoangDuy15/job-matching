@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     match_rate_limit_per_minute: int = 20
     # S4-T04: role api_metrics_writer (migration 0019). Trống = không ghi số đo độ trễ.
     metrics_database_url: str = ""
+    # S6-D06: chạy worker đọc lô CV (GitHub Actions workflow) ngay khi HR tải xong lô. Token
+    # fine-grained chỉ repo này, quyền Actions: Read and write. Trống = chờ lượt chạy định kỳ.
+    github_dispatch_token: str = ""
+    github_repo: str = "NguyenHoangDuy15/job-matching"
+    cv_parse_workflow: str = "cv-parse-worker.yml"
+    github_ref: str = "main"
     llm_api_key: str = ""  # Gemini, Tầng 3 gắn kỹ năng (S5-D04); trống = phễu dừng ở Tầng 2
 
     @property

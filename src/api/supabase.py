@@ -61,6 +61,20 @@ class SupabaseClient:
             raise SupabaseError(r.status_code, body.get("code"), body.get("message", ""))
         return r.json() if r.content else None
 
+    def select(self, view: str, params: dict) -> list[dict]:
+        """Đọc view schema `api` bằng JWT người dùng (RLS áp dụng). `params` theo cú pháp PostgREST,
+        vd {"batch_id": "eq.<uuid>", "select": "batch_id,queued_count"}."""
+        r = self._http.get(
+            f"/rest/v1/{view}", params=params, headers={**self._auth, "Accept-Profile": "api"}
+        )
+        if r.status_code >= 400:
+            try:
+                body = r.json()
+            except ValueError:
+                body = {}
+            raise SupabaseError(r.status_code, body.get("code"), body.get("message", ""))
+        return r.json() if r.content else []
+
     def download(self, path: str) -> bytes:
         r = self._http.get(
             f"/storage/v1/object/authenticated/{CV_BUCKET}/{quote(path)}", headers=self._auth

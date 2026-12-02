@@ -30,6 +30,7 @@ import {
   type BatchProgressRow,
   type CvParseStatus,
 } from "@/lib/hr/batch-progress";
+import { requestCvParse } from "@/lib/hr/cv-parse-trigger";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -162,6 +163,10 @@ export function HrBatchProgress({
         return;
       }
       setItems((prev) => mergeRealtimeCvUpdate(prev, { cvId, status: "queued", parseError: null }));
+      // S6-D06: CV vừa đưa lại hàng đợi → báo worker chạy ngay (lỗi không chặn)
+      const supabase = createClient();
+      const token = (await supabase.auth.getSession()).data.session?.access_token;
+      if (token) void requestCvParse(initialMeta.batchId, token);
     } finally {
       setRetryingIds((prev) => {
         const next = new Set(prev);
