@@ -29,10 +29,15 @@ _BULLET = re.compile(r"^(?:[\W_]+|\d{1,2}[.)/]|[ivx]{1,4}[.)]|[a-e][.)])\s*", re
 _BLOCK_TAGS = re.compile(r"<\s*(?:br|/p|/div|/li|li|/h[1-6]|h[1-6][^>]*|/tr|/ul|/ol)\b[^>]*>", re.I)
 
 
+# Mọi dấu kết hợp (unicodedata.combining ≠ 0) → xóa; dùng str.translate (C) thay vì lặp từng
+# ký tự trong Python. Kết quả giống hệt bản cũ, nhanh hơn khi dựng BM25 (S7-D04).
+_DROP_COMBINING = {cp: None for cp in range(0x110000) if unicodedata.combining(chr(cp))}
+
+
 def fold(text: str) -> str:
     """Chữ thường, bỏ dấu (đ → d), gộp khoảng trắng."""
     decomposed = unicodedata.normalize("NFD", text.lower()).replace("đ", "d")
-    return " ".join("".join(c for c in decomposed if not unicodedata.combining(c)).split())
+    return " ".join(decomposed.translate(_DROP_COMBINING).split())
 
 
 def html_to_text(raw_html: str) -> str:
