@@ -116,6 +116,22 @@ def _num(s: str) -> str:
     return f"{float(s.replace(',', '.')):g}"
 
 
+# S8 (trước UAT): câu "fit" nói CV đã đủ trong khi bảng còn kỹ năng bắt buộc CV chưa thể hiện.
+# Đọc 80 giải thích v7: ~35/72 câu có bảng còn thiếu kỹ năng bắt buộc viết "…, đúng các kỹ năng bắt
+# buộc của vị trí" / "đáp ứng các kỹ năng bắt buộc" (ví dụ mẫu của prompt v7 dạy cụm này). Số năm
+# ("đáp ứng mức 3 năm", "đáp ứng yêu cầu 3,1 năm") không tính.
+_OVERCLAIM = re.compile(
+    r"(?<!\w)(?:"
+    r"đúng\s+(?:như\s+)?(?:các\s+|những\s+|toàn\s+bộ\s+|tất\s+cả\s+)?(?:kỹ\s+năng|yêu\s+cầu)"
+    r"|đáp\s+ứng\s+(?:được\s+)?(?:đúng\s+|đủ\s+|đầy\s+đủ\s+|toàn\s+bộ\s+|tất\s+cả\s+|mọi\s+)?"
+    r"(?:các\s+|những\s+)?(?:kỹ\s+năng|yêu\s+cầu)(?!\s*(?:\d|mức))"
+    r"|(?:đầy\s+đủ|toàn\s+bộ|tất\s+cả|mọi)\s+(?:các\s+)?kỹ\s+năng"
+    r"|hoàn\s+toàn\s+phù\s+hợp|phù\s+hợp\s+hoàn\s+toàn"
+    r")",
+    re.IGNORECASE,
+)
+
+
 class Guard:
     def __init__(self, matcher, tax, cfg: dict):
         self.matcher = matcher
@@ -301,6 +317,11 @@ class Guard:
                 viol.append(_v("banned_phrase", f"dùng cụm '{b}'"))
         viol += _years_claims(both, table)
         viol += self._advice_rules(improve, table, audience)
+        if any(r.group == "missing" and r.level == "required" for r in table.rows):
+            hit = _OVERCLAIM.search(fit)
+            if hit:
+                msg = f"fit viết '{hit.group(0)}' như thể CV đủ kỹ năng, nhưng còn kỹ năng bắt buộc"
+                viol.append(_v("overclaim", msg + " CV chưa thể hiện"))
         if audience == "hr" and re.search(r"(?<!\w)bạn(?!\w)", low):
             viol.append(_v("wrong_audience", "bản cho nhà tuyển dụng không được xưng 'bạn'"))
         for slug in _SLUG.findall(both):

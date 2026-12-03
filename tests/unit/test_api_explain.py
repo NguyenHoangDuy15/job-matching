@@ -119,7 +119,10 @@ def test_first_call_llm_then_memory_then_db_cache(setup):
     assert r.status_code == 200, r.text
     b = r.json()
     assert b["source"] == "llm" and b["cached"] is False and b["audience"] == "seeker"
-    assert b["text"].startswith("Bạn có 5 năm") and b["prompt_version"] == "explain-v7"
+    assert (
+        b["text"].startswith("Bạn có 5 năm")
+        and b["prompt_version"] == load_explain_config()["prompt_version"]
+    )
     assert "total;dur=" in r.headers["server-timing"]
     assert len(db.rows) == 1 and [u[4] for u in db.usage_rows] == [False]
     r2 = post(c)  # lần 2: RAM, không gọi Supabase / Gemini

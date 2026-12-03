@@ -49,7 +49,11 @@ Quy tắc bắt buộc:
 9. Viết tên kỹ năng đúng như "ten" (không viết skill_id). Số thập phân dùng dấu phẩy (4,5 năm).
 10. Chỉ gọi kỹ năng là "bắt buộc" / "ưu tiên" đúng như "muc" trong bảng; đừng gộp hai mức vào
    cùng một vế câu có chữ "bắt buộc" hoặc "ưu tiên". Không dùng cụm "vị trí bắt buộc".
-11. Bảng không có kỹ năng nào: dựa vào số năm, improve khuyên ghi rõ kỹ năng đã dùng vào CV."""
+11. Bảng không có kỹ năng nào: dựa vào số năm, improve khuyên ghi rõ kỹ năng đã dùng vào CV.
+12. Bảng còn kỹ năng bắt buộc nhóm "CV chưa thể hiện" thì KHÔNG viết CV "đáp ứng" / "đúng" các
+   kỹ năng hay yêu cầu của vị trí (người đọc sẽ tưởng đã đủ). Viết kỹ năng đó "là kỹ năng bắt buộc
+   của tin". Số năm thì vẫn được viết "đủ mức / đáp ứng mức N năm". KHÔNG kéo tên kỹ năng còn thiếu
+   vào fit để cân lại: phần thiếu đã nằm ở improve."""
 
 # Bản cho nhà tuyển dụng (trang ứng viên HR, S7-D03): cùng luật chống bịa, đổi người đọc và việc
 # nên làm (hỏi thêm khi phỏng vấn thay vì sửa CV). Guard cấm chữ "bạn" ở bản này.
@@ -82,7 +86,11 @@ Quy tắc bắt buộc:
 9. Viết tên kỹ năng đúng như "ten" (không viết skill_id). Số thập phân dùng dấu phẩy (4,5 năm).
 10. Chỉ gọi kỹ năng là "bắt buộc" / "ưu tiên" đúng như "muc" trong bảng; đừng gộp hai mức vào
    cùng một vế câu có chữ "bắt buộc" hoặc "ưu tiên". Không dùng cụm "vị trí bắt buộc".
-11. Bảng không có kỹ năng nào: dựa vào số năm, improve gợi ý hỏi thêm kỹ năng khi phỏng vấn."""
+11. Bảng không có kỹ năng nào: dựa vào số năm, improve gợi ý hỏi thêm kỹ năng khi phỏng vấn.
+12. Bảng còn kỹ năng bắt buộc nhóm "CV chưa thể hiện" thì KHÔNG viết ứng viên "đáp ứng" / "đúng"
+   các kỹ năng hay yêu cầu của vị trí (người đọc sẽ tưởng đã đủ). Viết kỹ năng đó "là kỹ năng bắt
+   buộc của tin". Số năm thì vẫn được viết "đủ mức / đáp ứng mức N năm". KHÔNG kéo tên kỹ năng còn
+   thiếu vào fit để cân lại: phần thiếu đã nằm ở improve."""
 
 EXAMPLE_TABLE = {
     "vi_tri": "Backend Developer (Java)",
@@ -102,7 +110,7 @@ EXAMPLE_TABLE = {
 }
 EXAMPLE_OUT = {
     "fit": "Bạn có 3 năm kinh nghiệm, đủ mức 2 năm tin yêu cầu, và CV có bằng chứng dùng Java "
-    "trong dự án, đúng kỹ năng bắt buộc chính của vị trí.",
+    "trong dự án, là kỹ năng bắt buộc của tin.",
     "improve": "Spring Boot mới chỉ được liệt kê, nên thêm một câu mô tả việc đã dùng vào Kinh "
     "nghiệm; Kafka là kỹ năng ưu tiên mà CV chưa thể hiện, hãy bổ sung nếu bạn đã dùng thật.",
     "mentions": [
@@ -113,7 +121,7 @@ EXAMPLE_OUT = {
 }
 EXAMPLE_OUT_HR = {
     "fit": "Ứng viên có 3 năm kinh nghiệm, đủ mức 2 năm tin yêu cầu, và CV có bằng chứng dùng Java "
-    "trong dự án, đúng kỹ năng bắt buộc chính của vị trí.",
+    "trong dự án, là kỹ năng bắt buộc của tin.",
     "improve": "Spring Boot mới chỉ được liệt kê, nên hỏi ứng viên đã dùng thế nào; Kafka là kỹ "
     "năng ưu tiên mà CV chưa thể hiện.",
     "mentions": EXAMPLE_OUT["mentions"],

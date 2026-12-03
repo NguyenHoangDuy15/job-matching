@@ -394,3 +394,45 @@ def test_missing_skill_said_listed_is_caught():
         "improve": "Kafka mới chỉ được liệt kê, nên ghi rõ vào Kinh nghiệm nếu đã dùng.",
     }
     assert "missing_as_listed" in {v.code for v in GUARD.check(bad, t).violations}
+
+
+# ---- S8: nói quá ở "fit" (explain-v8) --------------------------------------------------------
+MISSING_REQ_GAP = {
+    "items": [
+        item("java", "Java", "required", "strong", ev="strong"),
+        item("docker", "Docker", "required", "missing", jd="Yêu cầu Docker"),
+    ]
+}
+
+
+@pytest.mark.parametrize(("fit", "overclaim"), [
+    ("CV có bằng chứng dùng Java, đúng các kỹ năng bắt buộc của vị trí.", True),
+    ("CV có bằng chứng dùng Java, đúng kỹ năng bắt buộc của vị trí.", True),
+    ("CV có bằng chứng dùng Java, đáp ứng các kỹ năng bắt buộc.", True),
+    ("CV có bằng chứng dùng Java, đáp ứng đúng yêu cầu của vị trí.", True),
+    ("Bạn có kinh nghiệm dùng Java đúng như yêu cầu bắt buộc của tin.", True),
+    ("CV có đầy đủ kỹ năng tin cần, gồm Java.", True),
+    ("CV có bằng chứng dùng Java, là kỹ năng bắt buộc của tin.", False),
+    ("Bạn có 3 năm kinh nghiệm, đáp ứng mức 2 năm tin yêu cầu, CV có bằng chứng dùng Java.", False),
+    ("Bạn có 3 năm kinh nghiệm, đáp ứng yêu cầu 2 năm, và CV có bằng chứng dùng Java.", False),
+])  # fmt: skip
+def test_overclaim_when_required_skill_missing(fit, overclaim):
+    t = build_table(MISSING_REQ_GAP, job_title="x", score=60, cv_years=3, required_years=2)
+    out = {"fit": fit, "improve": "Docker là kỹ năng bắt buộc mà CV chưa thể hiện.",
+           "mentions": [{"skill_id": "java", "claim": "has"},
+                        {"skill_id": "docker", "claim": "missing"}]}  # fmt: skip
+    assert ("overclaim" in codes(out, t)) is overclaim
+
+
+def test_overclaim_allowed_when_nothing_required_missing():
+    """Bảng không thiếu kỹ năng bắt buộc nào (Kafka thiếu chỉ là ưu tiên): câu đó đúng sự thật."""
+    out = dict(GOOD, fit="CV có bằng chứng dùng Java, đúng các kỹ năng bắt buộc của vị trí.")
+    assert "overclaim" not in codes(out)
+
+
+def test_example_in_prompt_does_not_teach_overclaim():
+    from explain.guard import _OVERCLAIM
+    from explain.prompt import EXAMPLE_OUT, EXAMPLE_OUT_HR
+
+    assert not _OVERCLAIM.search(EXAMPLE_OUT["fit"])
+    assert not _OVERCLAIM.search(EXAMPLE_OUT_HR["fit"])
