@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from api.auth import User, current_user
 from api.jd_input import analyzer as _analyzer
 from api.match import _client, _ms, _taxonomy, limiter
+from api.ratelimit import BUCKET_HR_RANK, aenforce
 from api.settings import Settings, get_settings
 from api.supabase import SupabaseError
 
@@ -205,8 +206,7 @@ async def hr_rank_endpoint(
     user: Annotated[User, Depends(current_user)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> JSONResponse:
-    if not limiter.check(user.id, settings.rate_limit_per_minute):
-        raise HTTPException(429, {"error": "rate_limited"})
+    await aenforce(request, settings, user, limiter, BUCKET_HR_RANK, settings.rate_limit_per_minute)
     timings, payload = await run_in_threadpool(
         _run_hr_rank, request, body.job_id, user, settings, body.force
     )

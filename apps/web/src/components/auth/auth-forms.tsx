@@ -10,6 +10,7 @@ import {
   signUpAction,
 } from "@/app/actions/auth";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { TurnstileWidget } from "@/components/security/turnstile-widget";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,6 +69,7 @@ export function SignUpForm() {
         <input type="checkbox" name="agree" className="mt-0.5" required />
         <span>Tôi đồng ý Điều khoản sử dụng và Chính sách quyền riêng tư</span>
       </label>
+      <TurnstileWidget action="signup" resetSignal={state} />
       <Button type="submit" disabled={pending}>
         {pending ? "Đang tạo tài khoản…" : "Đăng ký"}
       </Button>

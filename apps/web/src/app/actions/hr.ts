@@ -20,6 +20,7 @@ import {
 import type { ReviewStatus } from "@/lib/hr/hr-rank";
 import { sendHrReviewEmail } from "@/lib/email/hr-review";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { guardRequest } from "@/lib/security/request-guard";
 import { createClient } from "@/lib/supabase/server";
 import type { FormState } from "./auth";
 
@@ -70,6 +71,14 @@ export async function hrSignUpAction(_prev: FormState, formData: FormData): Prom
   if (formData.get("agree") !== "on") return { error: "Bạn cần đồng ý Điều khoản để đăng ký." };
 
   const supabase = await createClient();
+  const guard = await guardRequest({
+    bucket: "hr_signup",
+    supabase,
+    turnstileAction: "hr_signup",
+    formData,
+  });
+  if (!guard.ok) return { error: guard.error };
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password,

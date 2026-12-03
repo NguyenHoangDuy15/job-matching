@@ -15,7 +15,7 @@ from datetime import datetime
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
@@ -23,6 +23,7 @@ from pydantic import BaseModel, ValidationError
 from api.auth import User, current_user
 from api.jd_input import analyzer, err, file_text, labeler, read_upload
 from api.match import _ms, _taxonomy, limiter
+from api.ratelimit import BUCKET_JD_PARSE, aenforce
 from api.settings import Settings, get_settings
 
 router = APIRouter()
@@ -87,8 +88,9 @@ async def jd_parse(
 ) -> JSONResponse:
     if user.role not in ROLES:  # tài khoản bị khóa / chờ duyệt đã bị chặn ở verify_token
         raise err(403, "forbidden", "Chỉ tài khoản nhà tuyển dụng mới dùng được chức năng này.")
-    if not limiter.check(user.id, settings.match_rate_limit_per_minute):
-        raise HTTPException(429, {"error": "rate_limited"})
+    await aenforce(
+        request, settings, user, limiter, BUCKET_JD_PARSE, settings.match_rate_limit_per_minute
+    )
     src = await _read_body(request, settings)
     timings, payload = await run_in_threadpool(_parse, request, src, settings)
     header = ", ".join(f"{k};dur={v}" for k, v in timings.items())

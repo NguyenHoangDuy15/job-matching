@@ -28,6 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from api.auth import User, current_user
 from api.match import _client, limiter
+from api.ratelimit import BUCKET_CV_BATCH, enforce
 from api.settings import Settings, get_settings
 from api.supabase import SupabaseError
 
@@ -76,8 +77,7 @@ def process_batch(
 ) -> dict:
     if user.role != "hr":
         raise _forbidden()
-    if not limiter.check(user.id, settings.rate_limit_per_minute):
-        raise HTTPException(429, {"error": "rate_limited"})
+    enforce(request, settings, user, limiter, BUCKET_CV_BATCH, settings.rate_limit_per_minute)
 
     with _client(request, settings, user) as sb:
         try:

@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from api.auth import User, current_user
 from api.cv import _RateLimiter
 from api.match import _client
+from api.ratelimit import BUCKET_EXPLAIN, check_limit
 from api.settings import Settings, get_settings
 from api.supabase import SupabaseError
 
@@ -131,8 +132,18 @@ def explain(
     timings: dict[str, float] = {}
     if user.role not in ("seeker", "hr", "admin"):
         raise _err(403, "forbidden", "Tài khoản không dùng được tính năng này.")
-    if not request_limiter.check(user.id, settings.match_rate_limit_per_minute * 3):
-        raise _err(429, "rate_limited", "Bạn xem giải thích quá nhanh, thử lại sau 1 phút.")
+    retry = check_limit(
+        request,
+        settings,
+        user,
+        request_limiter,
+        BUCKET_EXPLAIN,
+        settings.match_rate_limit_per_minute * 3,
+    )
+    if retry is not None:
+        exc = _err(429, "rate_limited", "Bạn xem giải thích quá nhanh, thử lại sau 1 phút.")
+        exc.headers = {"Retry-After": str(retry)}
+        raise exc
 
     key = (user.id, body.request_id, body.rank)
     hit = None if body.bypass_memory else lru.get(key)
