@@ -57,7 +57,25 @@ lượt trong 5 ngày** (lẽ ra ~720). Ngày 02/12 gọi thử: máy thức sau
 giây → người dùng đầu tiên sau mỗi lần ngủ chờ hơn 1 phút. Sửa: dùng pinger ngoài (mục 4). Gói
 Starter không ngủ nên vấn đề này hết luôn khi nâng gói.
 
-## 4. Việc cần làm
+## 4. Phương án không tốn tiền (đo thêm 03/12/2026)
+
+Cùng kịch bản 20 người, **2 CPU** và độ trễ thật từ Việt Nam tới Supabase Singapore (RPC 100 ms,
+bắt tay TLS 366 ms) — mô phỏng API chạy trên một máy của nhóm: **p95 442 ms** (p50 305 ms, lượt đầu
+p95 1 133 ms, 66 ms CPU / lượt, RAM 299 MB). Đạt AC với khoảng cách rộng.
+
+| Phương án | Chi phí | CPU | Ưu | Nhược |
+|---|---|---|---|---|
+| **A. Máy của nhóm + Cloudflare Tunnel** (chạy image API bằng Docker, `cloudflared` mở ra Internet) | 0, không cần thẻ | ≥ 2 nhân | Đo được: p95 0,44 s; không ngủ | Máy phải bật suốt buổi demo / kiểm thử; URL cố định cần tên miền trên Cloudflare (quick tunnel `trycloudflare.com` đổi URL mỗi lần chạy → phải sửa `NEXT_PUBLIC_CV_API_URL` của web và `CORS_ORIGINS` của API) |
+| **B. Azure for Students** (App Service / Container Apps) | 0: tín dụng sinh viên, không cần thẻ khi đăng ký (cần email trường) | 1 vCPU (B1) | Máy chủ thật, URL cố định, không ngủ | Tín dụng có hạn (12 tháng); cần xác minh email trường; phải dựng lại deploy (image GHCR có sẵn) |
+| **C. Oracle Cloud Always Free** (ARM 4 nhân / 24 GB) | 0 lâu dài | 4 nhân | Mạnh nhất, có vùng Singapore | Cần thẻ để xác minh (không trừ tiền); hay hết máy ARM ở vùng phổ biến; tự quản trị VM |
+| D. Hugging Face Spaces CPU Basic | 0 theo tài liệu (2 vCPU / 16 GB) | 2 vCPU | Code đã chuẩn bị cổng 7860 | Báo cáo cộng đồng giữa 2026: Docker Space trên CPU Basic miễn phí nay đòi PRO / lỗi quota — không chắc |
+| E. Render Starter | ~7 USD/tháng | 0,5 | Không phải đổi gì | Tốn tiền |
+| F. Giữ Render Free, tối ưu code | 0 | 0,1 | — | Không đạt: cần giảm CPU mỗi lượt ~4 lần |
+
+Đề xuất: **B nếu nhóm có email trường đăng ký được Azure for Students**; nếu không, **A cho tuần demo
+và buổi kiểm thử tải** (Render Free vẫn chạy làm bản dự phòng ngoài giờ demo).
+
+## 5. Việc cần làm
 
 1. **Chốt gói máy chủ API: Render Starter (0,5 CPU)** trong tuần demo. Đây là điều kiện để đạt AC;
    gói Free không đạt dù tối ưu code.
