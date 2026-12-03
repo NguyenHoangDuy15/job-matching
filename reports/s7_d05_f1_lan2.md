@@ -13,7 +13,7 @@ Sửa alias dựa vào đúng các JD dùng để đo thì F1 tăng nhưng khôn
 | Tập | JD | Dùng để | Nhãn |
 |---|---|---|---|
 | **Dev** | 50 JD cũ của lần 1 (S2-D07, `data/eval/jd_gold.jsonl`) | tìm lỗi, sửa từ điển | `tests/fixtures/jd_gold/skills_gold.csv` (597 thẻ) |
-| **Test giữ kín** | 50 tin đang mở trên production, chia theo nhóm nghề (Product/BA/Khác 14, DevOps 7, Backend 7, QA 6, Data & AI 6, Fullstack 4, Mobile 3, Frontend 3), nguồn TopCV 20 / ITviec 18 / VietnamWorks 12 | chỉ để đo | `tests/fixtures/jd_gold/skills_gold_test.csv` (935 dòng → 892 thẻ) |
+| **Test giữ kín** | 50 tin đang mở trên production, chia theo nhóm nghề (Product/BA/Khác 14, DevOps 7, Backend 7, QA 6, Data & AI 6, Fullstack 4, Mobile 3, Frontend 3), nguồn TopCV 20 / ITviec 18 / VietnamWorks 12 | chỉ để đo | `tests/fixtures/jd_gold/skills_gold_test.csv` (956 dòng → 912 thẻ sau kiểm tay) |
 
 - Nhãn tập test ghi bằng **tên** kỹ năng (không phải mã), theo đúng quy ước lần 1: chỉ mục Yêu cầu /
   Ưu tiên; công nghệ, công cụ, phương pháp, nghiệp vụ, chứng chỉ, ngoại ngữ, kỹ năng mềm có tên rõ;
@@ -47,9 +47,9 @@ nhãn tính dòng thẻ này ở mọi tin ITviec. Nhãn chuẩn tập test: 935
   được một phần sang tin mới. Con số trung thực cho chất lượng là **0,821**.
 - Precision giữ nguyên (dev 0,993; test 0,938).
 
-Tập test theo nhóm nghề (F1 sau): Backend 0,951 · Frontend 0,883 · Fullstack 0,834 · QA 0,816 ·
-DevOps 0,812 · Mobile 0,783 · Product/BA/Khác 0,782 · Data & AI 0,772. Theo nguồn: ITviec 0,875 ·
-TopCV 0,823 · VietnamWorks 0,770.
+Tập test theo nhóm nghề (F1 sau, nhãn đã kiểm): Backend 0,944 · Frontend 0,883 · Fullstack 0,830 ·
+QA 0,805 · DevOps 0,788 · Product/BA/Khác 0,779 · Mobile 0,757 · Data & AI 0,755. Theo nguồn:
+ITviec 0,874 · TopCV 0,807 · VietnamWorks 0,757 (`reports/eval_extraction_s7d05_sau_kt.json`).
 
 ## 3. Đã sửa gì trong từ điển (`config/skills.yaml`)
 
