@@ -57,6 +57,30 @@ lượt trong 5 ngày** (lẽ ra ~720). Ngày 02/12 gọi thử: máy thức sau
 giây → người dùng đầu tiên sau mỗi lần ngủ chờ hơn 1 phút. Sửa: dùng pinger ngoài (mục 4). Gói
 Starter không ngủ nên vấn đề này hết luôn khi nâng gói.
 
+## 3b. Tối ưu code thêm cho 0,1 CPU (03/12/2026)
+
+Đo CPU theo từng hàm trên mọi luồng (yappi): **`m_score` (điểm kỹ năng M) chiếm ~65% CPU mỗi lượt**,
+vì mỗi lượt Top N tính M cho ~146 tin ứng viên. Nhưng từ ranker-v1.2 trọng số M = 0: M không ảnh
+hưởng thứ hạng, chỉ để hiện "kỹ năng khớp / thiếu" của các tin được trả về.
+
+**Sửa (`src/ranking/rank.py`):** khi M có trọng số 0, xếp hạng mọi ứng viên bằng K, E, X (rẻ), rồi
+chỉ tính M + câu giải thích cho `keep` tin đầu; API truyền `keep = top_n + 20` (đúng số tin nó dùng,
+trước đây cố định 60). Trường hợp dự phòng của `combine()` (chỉ còn thành phần trọng số 0) vẫn tính
+đầy đủ. **Kết quả giống hệt cách cũ:** `tests/unit/test_rank_fast.py` so 50 ca (12 CV, có / không
+vector, có bộ lọc, keep 5 / 30 / 60 / 1000, ca chỉ còn M, cấu hình M > 0) với vòng lặp cũ chép
+nguyên văn: trùng tin, thứ tự, điểm, thành phần, kỹ năng khớp / thiếu, câu giải thích.
+
+| 20 người · 0,1 CPU | Trước | Sau tối ưu |
+|---|---|---|
+| CPU mỗi lượt | 177 ms | **121 ms** (−32%) |
+| Thông lượng | 0,53 lượt/s | 0,85 lượt/s (+60%) |
+| p95 | 53 995 ms | 39 397 ms — **vẫn không đạt** |
+
+Để đạt p95 ≤ 3 s ở 0,1 CPU cần ≤ ~42 ms CPU mỗi lượt: còn phải giảm ~3 lần nữa. Phần còn lại trải
+đều (khung FastAPI, đọc / ghi qua Supabase, kiểm tin còn mở, JSON, vector hóa CV lượt đầu), không còn
+một điểm nghẽn lớn để cắt. **Kết luận giữ nguyên: cần máy ≥ 0,5 CPU** (mục 4). Tối ưu này vẫn có
+ích: ở mọi gói máy, mỗi lượt Top N rẻ hơn ~1/3.
+
 ## 4. Phương án không tốn tiền (đo thêm 03/12/2026)
 
 Cùng kịch bản 20 người, **2 CPU** và độ trễ thật từ Việt Nam tới Supabase Singapore (RPC 100 ms,

@@ -239,7 +239,9 @@ def _match(request: Request, body: MatchRequest, user: User, settings: Settings)
         if signals is None:
             signals = request.app.state.match_signals = SignalsCache()
         tax = _taxonomy(SKILLS_YAML, load_taxonomy)
-        out = rank(snapshot, cv_input, filters, today, tax, cfg, signals_cache=signals)
+        # Chỉ cần top_n + 20 tin (bù tin vừa đóng): M + giải thích chỉ tính cho số tin này (S7-D04)
+        out = rank(snapshot, cv_input, filters, today, tax, cfg, keep=body.top_n + 20,
+                   signals_cache=signals)  # fmt: skip
         timings["rank"] = _ms(t)
 
         # Snapshot có thể cũ ≤ 1 giờ: bỏ tin vừa đóng / hết hạn, lấy tin kế tiếp bù vào.

@@ -240,14 +240,40 @@ def rank(
     if not candidates and kw is None and sem is None:
         candidates = set(allowed)  # không có tín hiệu tìm kiếm: chấm tất cả bằng M, X
 
+    def ke(job_id):
+        return (kw.k_of(job_id) if kw is not None else None,
+                sem.e_of(job_id) if sem is not None else None)  # fmt: skip
+
     scored: list[ScoredJob] = []
-    for job_id in candidates:
-        job = snapshot.jobs[job_id]
-        k = kw.k_of(job_id) if kw is not None else None
-        e = sem.e_of(job_id) if sem is not None else None
-        hit = score_job(job, cv, k, e, tax, cfg)
-        if hit is not None:
-            scored.append(hit)
+    if cfg.weights.get("M", 0) > 0:
+        for job_id in candidates:
+            hit = score_job(snapshot.jobs[job_id], cv, *ke(job_id), tax, cfg)
+            if hit is not None:
+                scored.append(hit)
+    else:
+        # S7-D04: M có trọng số 0 (ranker-v1.2) → H không phụ thuộc M. Xếp hạng mọi ứng viên bằng
+        # K, E, X (rẻ), rồi chỉ tính M + câu giải thích cho `keep` tin đầu (m_score chiếm ~65% CPU
+        # mỗi lượt khi tính cho ~150 ứng viên). Kết quả giống hệt cách cũ (có test so sánh).
+        pre: list[tuple[float, float, int]] = []
+        for job_id in candidates:
+            job = snapshot.jobs[job_id]
+            k, e = ke(job_id)
+            comps = {"K": k, "M": None, "E": e,
+                     "X": x_score(cv.years_exp, job.years_exp_min, job.seniority, cfg)}  # fmt: skip
+            if not any(v is not None and cfg.weights.get(c, 0) > 0 for c, v in comps.items()):
+                # Dự phòng của combine(): chỉ còn thành phần trọng số 0 → cần M, tính đầy đủ
+                hit = score_job(job, cv, k, e, tax, cfg)
+                if hit is not None:
+                    pre.append((hit.score, hit.combined.components.get("E") or 0.0, job_id))
+                continue
+            h = combine(comps, cfg).h
+            if h is not None:
+                pre.append((h, e or 0.0, job_id))
+        pre.sort(key=lambda t: (-t[0], -t[1], t[2]))
+        for _, _, job_id in pre[:keep]:
+            hit = score_job(snapshot.jobs[job_id], cv, *ke(job_id), tax, cfg)
+            if hit is not None:
+                scored.append(hit)
     scored.sort(key=lambda s: (-s.score, -(s.combined.components.get("E") or 0.0), s.job.id))
     return RankOutput(scored[:keep], len(allowed), len(candidates), snapshot.corpus_size, notes)
 
