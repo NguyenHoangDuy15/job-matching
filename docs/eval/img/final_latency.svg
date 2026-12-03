@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" font-family="Arial, sans-serif" font-size="13"><rect width="100%" height="100%" fill="#ffffff"/>
+<text x="20" y="28" font-size="15" font-weight="bold" fill="#111">p95 độ trễ theo kịch bản (giây), vạch đỏ = AC 3 giây</text>
+<line x1="300.0" x2="300.0" y1="48" y2="246" stroke="#e5e5e5"/><text x="300.0" y="264" text-anchor="middle" fill="#666" font-size="11">0</text>
+<line x1="380.0" x2="380.0" y1="48" y2="246" stroke="#e5e5e5"/><text x="380.0" y="264" text-anchor="middle" fill="#666" font-size="11">1</text>
+<line x1="460.0" x2="460.0" y1="48" y2="246" stroke="#e5e5e5"/><text x="460.0" y="264" text-anchor="middle" fill="#666" font-size="11">2</text>
+<line x1="540.0" x2="540.0" y1="48" y2="246" stroke="#e5e5e5"/><text x="540.0" y="264" text-anchor="middle" fill="#666" font-size="11">3</text>
+<line x1="620.0" x2="620.0" y1="48" y2="246" stroke="#e5e5e5"/><text x="620.0" y="264" text-anchor="middle" fill="#666" font-size="11">4</text>
+<text x="20" y="75" fill="#111">Top N · production</text><rect x="300" y="60" width="175.7" height="20" fill="#1f6feb"/>
+<text x="481.7" y="75" fill="#111" font-size="12">2,2 s</text>
+<text x="20" y="113" fill="#111">Chấm 1 JD · production</text><rect x="300" y="98" width="109.4" height="20" fill="#8c8c8c"/>
+<text x="415.4" y="113" fill="#111" font-size="12">1,4 s</text>
+<text x="20" y="151" fill="#111">Top N · 20 người · 0,5 CPU</text><rect x="300" y="136" width="71.8" height="20" fill="#8c8c8c"/>
+<text x="377.8" y="151" fill="#111" font-size="12">0,9 s</text>
+<text x="20" y="189" fill="#111">Top N · 20 người · 0,1 CPU</text><rect x="300" y="174" width="320.0" height="20" fill="#8c8c8c"/>
+<text x="626.0" y="189" fill="#111" font-size="12">39,4 s →</text>
+<text x="20" y="227" fill="#111">Giải thích AI · bộ đánh giá</text><rect x="300" y="212" width="120.6" height="20" fill="#8c8c8c"/>
+<text x="426.6" y="227" fill="#111" font-size="12">1,5 s</text>
+<line x1="540.0" x2="540.0" y1="48" y2="246" stroke="#d1242f" stroke-width="1.5" stroke-dasharray="4 3"/>
+</svg>

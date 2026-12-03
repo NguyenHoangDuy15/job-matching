@@ -1,0 +1,17 @@
+{
+  "sessions": 2,
+  "seekers": 8,
+  "hr": 2,
+  "satisfaction": {
+    "Tổng thể": 4.0,
+    "Việc gợi ý đúng nghề / đúng trình độ": 3.8,
+    "Giải thích AI dễ hiểu, đúng": 4.1,
+    "Đọc CV đúng kỹ năng": 3.9
+  },
+  "bugs": {
+    "cao": {"found": 0, "open": 0},
+    "trung_binh": {"found": 0, "open": 0},
+    "thap": {"found": 0, "open": 0}
+  },
+  "note": "Số MẪU để thử báo cáo — thay bằng số thật từ phiếu khảo sát (S8-H04) trước khi chạy collect --uat."
+}
