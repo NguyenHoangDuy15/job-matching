@@ -92,3 +92,29 @@ jobs:
           if [ -n "$RUN_ID" ]; then args+=("--run-id=$RUN_ID"); fi
           uv run --no-dev python scripts/crawl.py run "${args[@]}" \
             --run-type="$RUN_TYPE" --max-jobs="$MAX_JOBS"
+
+      - name: Cảnh báo Discord khi crawl thất bại (S7-T05)
+        if: failure() && env.DISCORD_WEBHOOK_URL != ''
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          python3 - <<'PY'
+          import json, os, urllib.request
+          url = os.environ["DISCORD_WEBHOOK_URL"]
+          payload = {
+              "content": (
+                  f"[ALERT] Workflow **crawl-daily** thất bại\n"
+                  f"- Nguồn: `{os.environ.get('SOURCES', '?')}` · Loại: `{os.environ.get('RUN_TYPE', '?')}`\n"
+                  f"- Chi tiết run: {os.environ['RUN_URL']}"
+              )
+          }
+          req = urllib.request.Request(
+              url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json", "User-Agent": "jobmatch-ci-alert"},
+              method="POST",
+          )
+          with urllib.request.urlopen(req, timeout=10) as resp:
+              print("Discord alert status:", resp.status)
+          PY

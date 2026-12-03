@@ -7,11 +7,14 @@ request đầu không phải chờ. /health báo `warm` khi đã sẵn sàng.
 import logging
 import threading
 from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, Request
+import sentry_sdk
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from api.auth import User, current_user
 from api.cv import router as cv_router
 from api.cv_batch import router as cv_batch_router
 from api.explain import router as explain_router
@@ -20,10 +23,12 @@ from api.jd_parse import router as jd_parse_router
 from api.match import router as match_router
 from api.match_single import router as match_single_router
 from api.metrics import MetricsMiddleware, MetricsRecorder
-from api.settings import get_settings
+from api.observability import init_sentry, resolve_release
+from api.settings import Settings, get_settings
 from api.worker import ParsePool
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+init_sentry(get_settings())
 
 
 @asynccontextmanager
@@ -105,7 +110,39 @@ app.include_router(explain_router)
 @app.exception_handler(HTTPException)
 async def _http_error(request: Request, exc: HTTPException) -> JSONResponse:
     body = exc.detail if isinstance(exc.detail, dict) else {"error": str(exc.detail)}
-    return JSONResponse(body, status_code=exc.status_code)
+    return JSONResponse(body, status_code=exc.status_code, headers=exc.headers)
+
+
+@app.get("/healthz")
+def healthz(request: Request, settings: Annotated[Settings, Depends(get_settings)]) -> JSONResponse:
+    """Health check nhẹ cho UptimeRobot / Better Stack (S7-T05): không gọi DB hay dịch vụ ngoài."""
+    return JSONResponse(
+        {
+            "ok": True,
+            "service": "api",
+            "warm": bool(getattr(request.app.state, "warm", False)),
+            "environment": settings.sentry_environment or "development",
+            "release": resolve_release(settings),
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.post("/admin/debug-sentry")
+def debug_sentry(
+    user: Annotated[User, Depends(current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict:
+    """Phát lỗi thử có kiểm soát lên Sentry (S7-T05). Chỉ quản trị viên đang hoạt động được gọi."""
+    if user.role != "admin" or user.account_status != "active":
+        raise HTTPException(403, {"error": "forbidden"})
+    event_id = sentry_sdk.capture_exception(RuntimeError("S7-T05 controlled API Sentry test error"))
+    return {
+        "ok": True,
+        "sentry_enabled": bool(settings.sentry_dsn.strip()),
+        "event_id": event_id,
+        "release": resolve_release(settings),
+    }
 
 
 @app.get("/health")
