@@ -22,6 +22,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from api.auth import User, current_user
+from api.ratelimit import BUCKET_CV_PARSE, aenforce
 from api.settings import Settings, get_settings
 from api.supabase import SupabaseClient, SupabaseError
 
@@ -173,8 +174,9 @@ async def parse_cv_endpoint(
     user: Annotated[User, Depends(current_user)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> dict:
-    if not limiter.check(user.id, settings.rate_limit_per_minute):
-        raise HTTPException(429, {"error": "rate_limited"})
+    await aenforce(
+        request, settings, user, limiter, BUCKET_CV_PARSE, settings.rate_limit_per_minute
+    )
     return await run_in_threadpool(_parse, request, str(body.cv_id), user, settings)
 
 

@@ -40,6 +40,7 @@ from api.match import (
     limiter,
     read_cv,
 )
+from api.ratelimit import BUCKET_MATCH, aenforce
 from api.settings import Settings, get_settings
 from api.supabase import SupabaseError
 
@@ -277,8 +278,9 @@ async def match_single_jd(
     user: Annotated[User, Depends(current_user)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> JSONResponse:
-    if not limiter.check(user.id, settings.match_rate_limit_per_minute):
-        raise HTTPException(429, {"error": "rate_limited"})
+    await aenforce(
+        request, settings, user, limiter, BUCKET_MATCH, settings.match_rate_limit_per_minute
+    )
     cv_id, src = await _read_body(request, settings)
     timings, payload = await run_in_threadpool(_single, request, cv_id, src, user, settings)
     header = ", ".join(f"{k};dur={v}" for k, v in timings.items())

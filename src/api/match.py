@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from api.auth import User, current_user
 from api.cv import _RateLimiter
+from api.ratelimit import BUCKET_MATCH, aenforce
 from api.settings import Settings, get_settings
 from api.supabase import SupabaseClient, SupabaseError
 
@@ -386,8 +387,9 @@ async def match_jobs(
     user: Annotated[User, Depends(current_user)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> JSONResponse:
-    if not limiter.check(user.id, settings.match_rate_limit_per_minute):
-        raise HTTPException(429, {"error": "rate_limited"})
+    await aenforce(
+        request, settings, user, limiter, BUCKET_MATCH, settings.match_rate_limit_per_minute
+    )
     timings, payload = await run_in_threadpool(_match, request, body, user, settings)
     # Server-Timing: thời gian từng bước (DevTools → Network → Timing; web hiện thời gian phản hồi)
     header = ", ".join(f"{k};dur={v}" for k, v in timings.items())

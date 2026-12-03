@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     parse_timeout_s: float = 10.0  # quá thì kill tiến trình đọc, trả 504
     parse_workers: int = 1  # số tiến trình đọc CV nạp sẵn; 0 = chạy ngay trong request (test)
     rate_limit_per_minute: int = 10  # mỗi người dùng
+    # S7-T04: bộ đếm chung nhiều instance (api.rate_limit_hit, migration 0047). Mặc định tắt.
+    shared_rate_limit_enabled: bool = False
     max_cv_bytes: int = 5 * 1024 * 1024
     timezone: str = "Asia/Ho_Chi_Minh"
     # API Top N (S4-D04): kết nối CHỈ ĐỌC role matcher_ro (migration 0012). Trống = tắt /match/jobs.

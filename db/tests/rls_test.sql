@@ -2950,6 +2950,70 @@ reset role;
 
 delete from core.jobs where id in (:s7t03_a, :s7t03_b, :s7t03_c);
 
+-- Test nhóm 24 (S7-T04, migration 0047): rate limit dùng chung api.rate_limit_hit
+-- anon: bucket auth_signup, limit 2 → lần 3 bị chặn kèm retry_after_s > 0
+set role anon; set request.jwt.claims = '{}';
+select set_config('test.s7t04_r1', (api.rate_limit_hit('auth_signup', '203.0.113.7', 2, 3600) ->> 'allowed'), false);
+select set_config('test.s7t04_r2', (api.rate_limit_hit('auth_signup', '203.0.113.7', 2, 3600) ->> 'allowed'), false);
+select set_config('test.s7t04_r3', (api.rate_limit_hit('auth_signup', '203.0.113.7', 2, 3600) ->> 'allowed'), false);
+select set_config('test.s7t04_retry', (api.rate_limit_hit('auth_signup', '203.0.113.7', 2, 3600) ->> 'retry_after_s'), false);
+insert into results select 'S7-T04 rate_limit_hit: anon auth_signup vượt ngưỡng bị chặn + Retry-After',
+  current_setting('test.s7t04_r1') || '|' || current_setting('test.s7t04_r2') || '|' || current_setting('test.s7t04_r3')
+  || '|' || (current_setting('test.s7t04_retry')::integer between 1 and 3600)::text,
+  'true|true|false|true';
+-- IP khác có bộ đếm riêng
+insert into results select 'S7-T04 rate_limit_hit: subject khác có bộ đếm riêng',
+  api.rate_limit_hit('auth_signup', '203.0.113.8', 2, 3600) ->> 'allowed', 'true';
+
+-- anon không được dùng bucket theo người dùng; bucket lạ và limit ngoài khoảng bị từ chối
+do $$
+declare v_state text;
+begin
+  begin
+    perform api.rate_limit_hit('match', 'x', 5, 60);
+    insert into results values ('S7-T04 rate_limit_hit: anon không dùng được bucket user', 'ok', '42501');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S7-T04 rate_limit_hit: anon không dùng được bucket user', v_state, '42501');
+  end;
+  begin
+    perform api.rate_limit_hit('khong_co', 'x', 5, 60);
+    insert into results values ('S7-T04 rate_limit_hit: bucket lạ → 22023', 'ok', '22023');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S7-T04 rate_limit_hit: bucket lạ → 22023', v_state, '22023');
+  end;
+  begin
+    perform api.rate_limit_hit('auth_signin', '203.0.113.9', 0, 60);
+    insert into results values ('S7-T04 rate_limit_hit: limit = 0 → 22023', 'ok', '22023');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S7-T04 rate_limit_hit: limit = 0 → 22023', v_state, '22023');
+  end;
+end $$;
+reset role;
+
+-- Bucket theo người dùng: subject luôn là auth.uid(), p_subject giả mạo bị bỏ qua (lần 3 vẫn bị chặn)
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+select set_config('test.s7t04_u1', (api.rate_limit_hit('match', 'gia-mao-1', 2, 3600) ->> 'allowed'), false);
+select set_config('test.s7t04_u2', (api.rate_limit_hit('match', 'gia-mao-2', 2, 3600) ->> 'allowed'), false);
+select set_config('test.s7t04_u3', (api.rate_limit_hit('match', 'gia-mao-3', 2, 3600) ->> 'allowed'), false);
+insert into results select 'S7-T04 rate_limit_hit: bucket user bỏ qua subject giả, đếm theo auth.uid',
+  current_setting('test.s7t04_u1') || '|' || current_setting('test.s7t04_u2') || '|' || current_setting('test.s7t04_u3'),
+  'true|true|false';
+
+-- Người dùng đăng nhập không đọc/ghi trực tiếp bảng bộ đếm
+do $$ begin
+  perform 1 from ops.rate_limits limit 1;
+  insert into results values ('S7-T04 ops.rate_limits: authenticated không đọc trực tiếp', 'đọc được', 'bị chặn');
+exception when insufficient_privilege then
+  insert into results values ('S7-T04 ops.rate_limits: authenticated không đọc trực tiếp', 'bị chặn', 'bị chặn');
+end $$;
+reset role;
+
+delete from ops.rate_limits;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 

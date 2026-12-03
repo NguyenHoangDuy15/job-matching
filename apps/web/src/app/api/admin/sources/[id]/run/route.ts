@@ -5,6 +5,7 @@ import {
   parseSourceId,
 } from "@/lib/admin/sources";
 import { getSession } from "@/lib/auth";
+import { hitRateLimit, ruleFor, type RateLimitRpc } from "@/lib/security/rate-limit";
 import { createClient } from "@/lib/supabase/server";
 
 // S7-T02 · US-31: Admin bấm "Chạy ngay" trên /admin/nguon.
@@ -19,8 +20,8 @@ const NO_STORE = {
   "Referrer-Policy": "no-referrer",
 };
 
-function json(body: Record<string, unknown>, status: number) {
-  return NextResponse.json(body, { status, headers: NO_STORE });
+function json(body: Record<string, unknown>, status: number, extra: Record<string, string> = {}) {
+  return NextResponse.json(body, { status, headers: { ...NO_STORE, ...extra } });
 }
 
 export async function POST(
@@ -51,6 +52,22 @@ export async function POST(
   }
 
   const api = (await createClient()).schema("api");
+
+  // Rate limit dùng chung theo admin (S7-T04): chống bấm dồn dập trước cả khi tạo crawl_run
+  const decision = await hitRateLimit(
+    (name, args) => api.rpc(name, args) as ReturnType<RateLimitRpc>,
+    "admin_trigger",
+    "",
+    ruleFor("admin_trigger", process.env),
+  );
+  if (!decision.allowed) {
+    return json(
+      { error: "Bạn thao tác quá nhanh. Hãy thử lại sau ít giây." },
+      429,
+      { "Retry-After": String(decision.retryAfterS) },
+    );
+  }
+
   const { data, error } = await api.rpc("admin_request_crawl", { p_source_id: sourceId });
   if (error) {
     const mapped = adminSourceErrorMessage(error);

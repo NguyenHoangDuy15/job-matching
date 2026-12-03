@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { claimsToSession, homeFor, safeNext } from "@/lib/auth-rules";
+import { guardRequest } from "@/lib/security/request-guard";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -45,6 +46,14 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
   if (formData.get("agree") !== "on") return { error: "Bạn cần đồng ý Điều khoản để đăng ký." };
 
   const supabase = await createClient();
+  const guard = await guardRequest({
+    bucket: "auth_signup",
+    supabase,
+    turnstileAction: "signup",
+    formData,
+  });
+  if (!guard.ok) return { error: guard.error };
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
@@ -76,6 +85,8 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
   if (!email || !password) return { error: "Nhập email và mật khẩu." };
 
   const supabase = await createClient();
+  const guard = await guardRequest({ bucket: "auth_signin", supabase });
+  if (!guard.ok) return { error: guard.error };
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { error: authErrorMessage(error) };
 
@@ -109,6 +120,8 @@ export async function forgotPasswordAction(_prev: FormState, formData: FormData)
   if (!EMAIL_RE.test(email)) return { error: "Địa chỉ email không hợp lệ." };
 
   const supabase = await createClient();
+  const guard = await guardRequest({ bucket: "auth_reset", supabase });
+  if (!guard.ok) return { error: guard.error };
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${await siteOrigin()}/auth/callback?next=/dat-lai-mat-khau`,
   });

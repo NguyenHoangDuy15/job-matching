@@ -5,6 +5,7 @@ import { useActionState, useState, useTransition } from "react";
 import type { FormState } from "@/app/actions/auth";
 import { hrSignUpAction, requestHrAction, reviewHrRequestAction } from "@/app/actions/hr";
 import { Field, FormMessages } from "@/components/auth/auth-forms";
+import { TurnstileWidget } from "@/components/security/turnstile-widget";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { createClient } from "@/lib/supabase/client";
@@ -46,6 +47,7 @@ export function HrSignUpForm() {
         <input type="checkbox" name="agree" className="mt-0.5" required />
         <span>Tôi đồng ý Điều khoản sử dụng và Chính sách quyền riêng tư</span>
       </label>
+      <TurnstileWidget action="hr_signup" resetSignal={state} />
       <Button type="submit" disabled={pending}>
         {pending ? "Đang gửi đăng ký…" : "Đăng ký nhà tuyển dụng"}
       </Button>
