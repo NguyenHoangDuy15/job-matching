@@ -574,6 +574,115 @@ def render(data, run1, s1, run2, s2, ctrl, notes, history=()) -> str:
     return "\n".join(L)
 
 
+# ---- S7-D06: 20 giải thích thật ------------------------------------------------------------
+REAL_JSON = OUT / "real20.json"
+REAL_SQL = """
+select q.requester_id, q.id, r.rank, r.score_h, r.gap, c.years_exp, j.title, j.years_exp_min,
+       j.seniority
+  from app.match_results r
+  join app.match_requests q on q.id = r.request_id
+  join app.cvs c on c.id = q.cv_id
+  join core.jobs j on j.id = r.job_id
+ where q.kind = 'seeker_topn' and r.gap is not null
+ order by q.created_at desc, r.rank
+"""
+
+
+def pick_real(rows: list, n: int = 14) -> list:
+    """Chia đều theo tài khoản; trong mỗi tài khoản lấy trải đều theo điểm (thấp → cao) trên mọi
+    lượt chấm, để có cả tin hợp kém (tập EN-04 chỉ có điểm 89–100)."""
+    by_user: dict = defaultdict(list)
+    for r in rows:
+        by_user[r[0]].append(r)
+    users = sorted(by_user, key=lambda u: -len(by_user[u]))
+    share = {u: max(1, round(n * len(by_user[u]) / len(rows))) for u in users}
+    while sum(share.values()) > n:
+        share[max(share, key=share.get)] -= 1
+    while sum(share.values()) < n:
+        share[users[0]] += 1
+    out = []
+    for u in users:
+        rs = sorted(by_user[u], key=lambda r: float(r[3]))  # theo điểm: có cả tin điểm thấp
+        k = share[u]
+        idx = sorted({round(i * (len(rs) - 1) / max(1, k - 1)) for i in range(k)})
+        out += [rs[i] for i in idx]
+    return out[:n]
+
+
+def cmd_real(args) -> int:
+    """Dựng 20 bảng thật: 14 kết quả Top N thật trên production (đọc, không ghi) + 6 bảng từ CV
+    thật đã xin phép của EN-04 (bản cho nhà tuyển dụng). Tài khoản được ẩn danh u0..u3."""
+    import os
+
+    import psycopg
+
+    from explain.evidence import table_from_stored
+    from ingestion.crawl import load_env_file
+    from ranking.components import load_ranker_config, required_years
+
+    _, tax = _explainer(FileStore(OUT / "_tmp.json"))
+    load_env_file(("DATABASE_URL",))
+    with psycopg.connect(os.environ["DATABASE_URL"].replace("+psycopg", "")) as c:
+        c.execute("set transaction read only")
+        rows = c.execute(REAL_SQL).fetchall()
+    cfg = load_ranker_config()
+    anon = {u: f"u{i}" for i, u in enumerate(dict.fromkeys(r[0] for r in rows))}
+    samples = []
+    for r in pick_real(rows):
+        user, req, rank_, score, gap, cv_years, title, ymin, sen = r
+        t = table_from_stored(gap, job_title=title, score=float(score),
+                              cv_years=None if cv_years is None else float(cv_years),
+                              required_years=required_years(
+                                  None if ymin is None else float(ymin), sen, cfg),
+                              tax=tax)  # fmt: skip
+        samples.append({"id": f"{anon[user]}-q{req % 1000}-r{rank_}", "audience": "seeker",
+                        "nguon": "Top N thật (production)", "score": float(score),
+                        "table": _table_to_json(t)})  # fmt: skip
+    data = json.loads(TABLES_JSON.read_text(encoding="utf-8"))
+    hr = [p for p in data["pairs"] if p["source"] == "r"][::2][:6]
+    for p in hr:
+        samples.append({"id": p["pair_id"], "audience": "hr", "nguon": "CV thật EN-04 (HR)",
+                        "score": p["table"]["score"], "table": p["table"]})  # fmt: skip
+    REAL_JSON.write_text(json.dumps({"built": date.today().isoformat(), "samples": samples},
+                                    ensure_ascii=False, indent=1), encoding="utf-8")  # fmt: skip
+    print(
+        f"→ {REAL_JSON}: {len(samples)} mẫu · điểm "
+        f"{min(s['score'] for s in samples)}–{max(s['score'] for s in samples)}"
+    )
+    return 0
+
+
+def cmd_real_run(args) -> int:
+    """Viết giải thích cho 20 mẫu thật bằng prompt hiện tại → real20_<prompt_version>.json."""
+    data = json.loads(REAL_JSON.read_text(encoding="utf-8"))
+    store = FileStore(CACHE_JSON)
+    ex, _ = _explainer(store)
+    if ex.client is None:
+        print("thiếu LLM_API_KEY")
+        return 2
+    out, last = [], 0.0
+    for s in data["samples"]:
+        table = _table_from_json(s["table"])
+        if all(store.get(ex.key(table, s["audience"]), m) is None for m in ex.cfg["models"]):
+            wait = last + CALL_INTERVAL_S - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+            last = time.monotonic()
+        e = ex.explain(table, s["audience"])
+        out.append({"id": s["id"], "audience": s["audience"], "nguon": s["nguon"],
+                    "score": s["score"], "rows": len(ex.prepare(table).rows), "source": e.source,
+                    "reason": e.reason, "ms": e.ms, "fit": e.fit, "improve": e.improve,
+                    "attempts": [{k: a.get(k) for k in ("status", "violations", "error")}
+                                 for a in e.attempts]})  # fmt: skip
+        print(
+            f"{s['id']:<12} {s['audience']:<6} {e.source:<8} {e.ms:5d} ms | {e.fit} || {e.improve}"
+        )
+    f = OUT / f"real20_{ex.cfg['prompt_version']}.json"
+    f.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"→ {f}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -582,6 +691,8 @@ def main(argv: list[str] | None = None) -> int:
         ("run", cmd_run),
         ("control", cmd_control),
         ("report", cmd_report),
+        ("real", cmd_real),
+        ("real-run", cmd_real_run),
     ):
         sp = sub.add_parser(name)
         sp.set_defaults(fn=fn)

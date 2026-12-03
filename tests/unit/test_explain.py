@@ -76,7 +76,14 @@ def codes(out, table=TABLE):
 def test_table_order_numbers_and_no_cv_text():
     assert [r.id for r in TABLE.rows] == ["java", "spring_boot", "postgresql", "kafka"]
     assert TABLE.score == 82 and TABLE.row("postgresql").via_id == "mysql"
-    assert {"82", "2.5", "2", "60"} <= TABLE.numbers()
+    assert {
+        "2.5",
+        "2",
+        "60",
+    } <= TABLE.numbers() and "82" not in TABLE.numbers()  # S7-D06: không nhắc điểm
+    assert TABLE.as_prompt_dict()["muc_do_phu_hop"] == "cao" and "82" not in build_prompt(
+        TABLE, 420
+    )
     prompt = build_prompt(TABLE, 420)
     assert "a@b.com" not in prompt and "0912345678" not in prompt  # không gửi đoạn trích CV
     assert "Thành thạo Java" in prompt  # đoạn trích JD công khai: có
@@ -316,3 +323,74 @@ def test_gateway_generate_json_returns_object():
     out, u = c.generate_json("m", "p", {}, {}, 1)
     assert out == GOOD and u == {"input": 10, "output": 5}
     assert c.generate("m", "p", {}, {}, 1)[0] == []  # Tầng 3 vẫn chỉ nhận mảng
+
+
+# ---- S7-D06: luật lời khuyên ----------------------------------------------------------------
+VIA_GAP = {"items": [
+    item("java", "Java", "required", "strong", ev="strong"),
+    item("hibernate", "Hibernate", "required", "weak", via="java", via_skill="Java", ev="strong"),
+    item("kafka", "Kafka", "required", "missing"),
+]}  # fmt: skip
+
+
+@pytest.mark.parametrize(("improve", "code", "ok"), [
+    ("Nên bổ sung Kafka vào CV.", "unconditional_add", False),
+    ("Kafka là kỹ năng bắt buộc CV chưa thể hiện, bổ sung nếu bạn đã dùng thật.", None, True),
+    ("Kafka là kỹ năng bắt buộc mà CV chưa thể hiện.", None, True),
+    ("Nên ghi rõ Hibernate vào Kinh nghiệm.", "via_as_owned", False),
+    ("Nếu đã dùng Hibernate, hãy ghi rõ vào Kinh nghiệm.", None, True),
+])  # fmt: skip
+def test_advice_rules(improve, code, ok):
+    t = build_table(VIA_GAP, job_title="x", score=60, cv_years=None, required_years=None)
+    out = {"fit": "CV có bằng chứng dùng Java.", "improve": improve, "mentions": []}
+    r = GUARD.check(out, t)
+    assert (code in {v.code for v in r.violations}) if code else r.ok, r.violations
+    if ok:
+        assert r.ok
+
+
+def test_hr_may_suggest_without_if():
+    t = build_table(VIA_GAP, job_title="x", score=60, cv_years=None, required_years=None)
+    out = {
+        "fit": "CV có bằng chứng dùng Java.",
+        "improve": "Nên hỏi thêm về Kafka khi phỏng vấn, vì CV chưa thể hiện.",
+        "mentions": [],
+    }
+    assert GUARD.check(out, t, "hr").ok
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Bạn đạt 60 điểm phù hợp.",
+        "React là kỹ năng bắt buộc chưa rõ.",
+        "CV có Java cho vị trí bắt buộc.",
+    ],
+)
+def test_new_banned_phrases(phrase):
+    t = build_table(VIA_GAP, job_title="x", score=60, cv_years=None, required_years=None)
+    r = GUARD.check(
+        {"fit": phrase, "improve": "Kafka là kỹ năng mà CV chưa thể hiện.", "mentions": []}, t
+    )
+    assert not r.ok
+
+
+def test_strong_skill_allowed_in_improve_for_results_or_as_via():
+    t = build_table(VIA_GAP, job_title="x", score=60, cv_years=None, required_years=None)
+    base = {"fit": "CV có bằng chứng dùng Java.", "mentions": []}
+    ok1 = {**base, "improve": "Có thể ghi thêm kết quả cụ thể khi dùng Java (quy mô, con số)."}
+    ok2 = {**base, "improve": "Nếu đã dùng Hibernate (tính qua Java), hãy ghi rõ vào Dự án."}
+    bad = {**base, "improve": "Nên bổ sung Java vào CV."}
+    assert GUARD.check(ok1, t).ok and GUARD.check(ok2, t).ok
+    # Java trong TABLE không phải điểm tựa "khớp qua" của kỹ năng nào → khuyên bổ sung là sai
+    assert "strong_in_improve" in {v.code for v in GUARD.check(bad, TABLE).violations}
+
+
+def test_missing_skill_said_listed_is_caught():
+    t = build_table(VIA_GAP, job_title="x", score=60, cv_years=None, required_years=None)
+    bad = {
+        "fit": "CV có bằng chứng dùng Java.",
+        "mentions": [],
+        "improve": "Kafka mới chỉ được liệt kê, nên ghi rõ vào Kinh nghiệm nếu đã dùng.",
+    }
+    assert "missing_as_listed" in {v.code for v in GUARD.check(bad, t).violations}

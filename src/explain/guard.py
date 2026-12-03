@@ -132,6 +132,46 @@ class Guard:
         except Exception:  # noqa: BLE001
             return slug
 
+    @staticmethod
+    def _strong_ok_in_improve(sid: str, text: str, table: EvidenceTable) -> bool:
+        """Kỹ năng đã có bằng chứng được nhắc ở improve khi: là điểm tựa "khớp qua" của kỹ năng
+        khác ("nếu đã dùng React (tính qua JavaScript)"), hoặc lời khuyên là ghi KẾT QUẢ cụ thể
+        (S7-D06: không còn kỹ năng thiếu thì đây là lời khuyên hữu ích duy nhất)."""
+        if sid in table.via_ids():
+            return True
+        low = text.casefold()
+        return any(w in low for w in ("kết quả", "con số", "số liệu", "quy mô", "thành tích"))
+
+    def _advice_rules(self, improve: str, table: EvidenceTable, audience: str) -> list[Violation]:
+        """S7-D06 (đọc 20 giải thích thật): lời khuyên trong `improve` không được
+        - khuyên thêm kỹ năng CV chưa thể hiện mà không kèm "nếu" (khuyến khích khai kỹ năng mình
+          không có) — chỉ bản cho người tìm việc;
+        - bảo "ghi rõ" một kỹ năng chỉ được tính nhờ kỹ năng liên quan (CV không có đúng kỹ năng đó)
+          mà không kèm "nếu"."""
+        out: list[Violation] = []
+        for clause in _CLAUSE.split(improve):
+            low = clause.casefold()
+            if "liệt kê" in low:  # S7-D06: "API mới chỉ được liệt kê" khi API thuộc nhóm thiếu
+                for m in self.matcher.find(clause):
+                    row = table.row(m.skill_id)
+                    if row is not None and row.group == "missing":
+                        out.append(_v("missing_as_listed", f"nói {row.name} đã được liệt kê "
+                                                           "nhưng CV chưa thể hiện"))  # fmt: skip
+            if "nếu" in low:
+                continue
+            for m in self.matcher.find(clause):
+                row = table.row(m.skill_id)
+                if row is None:
+                    continue
+                if (audience == "seeker" and row.group == "missing"
+                        and any(w in low for w in ("bổ sung", "thêm"))):  # fmt: skip
+                    out.append(_v("unconditional_add", f"khuyên thêm {row.name} vào CV mà không "
+                                                       "kèm 'nếu bạn đã dùng thật'"))  # fmt: skip
+                if row.via_id and row.group != "missing" and "ghi rõ" in low:
+                    out.append(_v("via_as_owned", f"bảo ghi rõ {row.name} dù CV chỉ có "
+                                                  f"{row.via} (kỹ năng liên quan)"))  # fmt: skip
+        return out
+
     def check(self, out, table: EvidenceTable, audience: str = "seeker") -> GuardResult:
         viol: list[Violation] = []
         warn: list[Violation] = []
@@ -222,7 +262,8 @@ class Guard:
                             f"fit nhắc {row.name} như điểm hợp nhưng CV chưa thể hiện",
                         )
                     )
-                if part == "improve" and row is not None and row.group == "strong":
+                if (part == "improve" and row is not None and row.group == "strong"
+                        and not self._strong_ok_in_improve(sid, text, table)):  # fmt: skip
                     viol.append(
                         _v(
                             "strong_in_improve",
@@ -259,6 +300,7 @@ class Guard:
             if re.search(rf"(?<!\w){re.escape(b)}(?!\w)", low):
                 viol.append(_v("banned_phrase", f"dùng cụm '{b}'"))
         viol += _years_claims(both, table)
+        viol += self._advice_rules(improve, table, audience)
         if audience == "hr" and re.search(r"(?<!\w)bạn(?!\w)", low):
             viol.append(_v("wrong_audience", "bản cho nhà tuyển dụng không được xưng 'bạn'"))
         for slug in _SLUG.findall(both):

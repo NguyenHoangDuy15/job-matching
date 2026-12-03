@@ -17,7 +17,17 @@ import json
 from dataclasses import dataclass, field, replace
 
 GROUPS = ("strong", "weak", "missing")
-GROUP_VI = {"strong": "có bằng chứng", "weak": "chưa rõ", "missing": "CV chưa thể hiện"}
+GROUP_VI = {"strong": "có bằng chứng", "weak": "chưa thể hiện rõ", "missing": "CV chưa thể hiện"}
+
+
+def fit_level(score: int | None) -> str | None:
+    """Mức độ phù hợp thay cho con số (S7-D06: câu giải thích hay nhắc lại "Bạn đạt 65 điểm" dù
+    thẻ đã hiện điểm). Ngưỡng theo phân bố điểm Top N thật: < 50 thấp, < 75 trung bình."""
+    if score is None:
+        return None
+    return "thấp" if score < 50 else ("trung bình" if score < 75 else "cao")
+
+
 LEVEL_VI = {"required": "bắt buộc", "preferred": "ưu tiên"}
 CV_EVIDENCE_VI = {
     "strong": "có trong kinh nghiệm/dự án",
@@ -71,7 +81,6 @@ class EvidenceTable:
             out.add(f"{f:g}")
             out.add(str(round(f)))
 
-        add(self.score)
         add(self.cv_years)
         add(self.required_years)
         for r in self.rows:
@@ -96,7 +105,7 @@ class EvidenceTable:
             years = {"cv": self.cv_years, "tin_yeu_cau": self.required_years, "du": enough}
         return {
             "vi_tri": self.job_title,
-            "diem_phu_hop": self.score,
+            "muc_do_phu_hop": fit_level(self.score),
             "so_nam_kinh_nghiem": years,
             "ky_nang": [
                 {

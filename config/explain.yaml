@@ -5,8 +5,10 @@
 # trích CV cạnh câu giải thích.
 
 # Đổi prompt / schema → đổi chuỗi này để không dùng lại cache cũ. v5 (S7-D02): thêm bản cho
-# nhà tuyển dụng (audience hr), khóa cache có audience.
-prompt_version: explain-v5
+# nhà tuyển dụng (audience hr), khóa cache có audience. v6 (S7-D06, đọc 20 giải thích thật): bỏ
+# điểm số khỏi bảng gửi LLM, nhãn "chưa thể hiện rõ", luật "nếu đã dùng thật", nghĩa của "khớp qua". v7: chỉ nhắc mức độ khi thấp, tên kỹ năng thiếu
+# chỉ ở improve; Guard cho phép kỹ năng có bằng chứng ở improve khi khuyên ghi kết quả / là điểm tựa.
+prompt_version: explain-v7
 models: [gemini-3.5-flash-lite]
 budget_s: 4.0 # AC US-30: lần đầu ≤ 4 giây (gồm cả lượt gọi lại)
 min_retry_s: 1.5 # còn ít hơn số giây này thì không gọi lại, dùng câu mẫu
@@ -32,5 +34,11 @@ banned_phrases:
   - không biết # US-21: chỉ nói "CV chưa thể hiện", không nói người dùng không biết
   - không có kỹ năng
   - nhóm chưa rõ # thuật ngữ nội bộ của bảng (đọc tay v3)
+  # S7-D06 (đọc 20 giải thích thật):
+  - chưa rõ # nhãn nhóm cũ, người dùng không hiểu ("React là kỹ năng bắt buộc chưa rõ")
+  - điểm phù hợp # thẻ đã hiện điểm; câu hay nói "Bạn đạt 65 điểm phù hợp"
+  - điểm tương thích
+  - vị trí bắt buộc # cụm gượng "… cho vị trí bắt buộc"
+  - kiểm tra lại # lời khuyên chung chung
 # Từ tiếng Latin không dấu hay gặp trong câu giải thích, không phải tên công nghệ (lớp kiểm 4).
 plain_words: [CV, JD, IT, Top, AI, OK, HR, Kinh] # "Kinh nghiệm" (tên mục CV)
