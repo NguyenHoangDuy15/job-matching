@@ -14,6 +14,7 @@ import {
   parseMatchParams,
   pickCv,
   scoreOf,
+  skillFloorPenalty,
   toMatchRequest,
   weightsFor,
   weightsOfVersion,
@@ -257,4 +258,13 @@ test("API thật: lỗi HTTP, sai dạng, hết giờ, mất mạng, trang hủy
   const pending = run(hang, { signal: ctrl.signal });
   ctrl.abort();
   await assert.rejects(pending);
+});
+
+test("sàn kỹ năng (ranker-v1.3): popover tính ra số điểm bị trừ từ chính kết quả", () => {
+  const components = { K: 0.99, M: 0.08, E: 0.99, X: 1 };
+  const weights = weightsFor(components);
+  assert.equal(skillFloorPenalty(89.1, components, weights), 10); // 99,1 theo công thức − 10
+  assert.equal(skillFloorPenalty(99.1, components, weights), 0); // lượt chấm v1.2: không trừ
+  assert.equal(skillFloorPenalty(89.4, { ...components, M: 0.5 }, weights), 0);
+  assert.equal(skillFloorPenalty(89.4, { ...components, M: null }, weights), 0);
 });
