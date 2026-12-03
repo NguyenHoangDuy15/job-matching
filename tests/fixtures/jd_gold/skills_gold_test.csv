@@ -1,0 +1,936 @@
+jd_id,ky_nang,muc
+p_1349,B2B Sales,required
+p_1349,Giao tiếp,required
+p_1349,Thuyết trình,required
+p_1349,Đàm phán,required
+p_1349,Tư vấn bán hàng,required
+p_1349,CRM,preferred
+p_1349,ERP,preferred
+p_1349,Marketing,preferred
+p_2606,Embedded Systems,required
+p_2606,Embedded Linux,required
+p_2606,Linux,required
+p_2606,C,required
+p_2606,C++,required
+p_2606,Device Drivers,required
+p_2606,Linux Kernel,required
+p_2606,Bash,required
+p_2606,Makefile,required
+p_2606,U-Boot,required
+p_2606,Zephyr,required
+p_2606,RTOS,required
+p_2606,Renesas FSP,preferred
+p_2606,Hardware Design,required
+p_2606,AUTOSAR,required
+p_2606,I2C,required
+p_2606,SPI,required
+p_2606,CAN,required
+p_2606,LIN,required
+p_2606,FlexRay,required
+p_2606,Ethernet,required
+p_2606,DaVinci Configurator,required
+p_2606,Làm việc nhóm,required
+p_2606,Giao tiếp,required
+p_2606,Tiếng Anh,required
+p_438,Penetration Testing,required
+p_438,Java,required
+p_438,C#,required
+p_438,PHP,required
+p_438,Python,required
+p_438,Go,required
+p_438,Application Security,required
+p_438,Database Security,required
+p_438,Firewall,required
+p_438,IPS,required
+p_438,VPN,required
+p_438,Endpoint Security,required
+p_438,Networking,required
+p_438,TCP/IP,required
+p_438,Banking,required
+p_438,Source Code Review,preferred
+p_438,OSCP,preferred
+p_297,Networking,required
+p_297,Network Security,required
+p_297,Firewall,required
+p_297,VPN,required
+p_297,SD-WAN,required
+p_297,Quản lý dự án,required
+p_297,Giao tiếp,required
+p_297,Thuyết trình,required
+p_297,Tiếng Anh,required
+p_297,Fortinet,preferred
+p_297,Palo Alto,preferred
+p_297,Check Point,preferred
+p_297,CCNP,preferred
+p_297,JNCIP,preferred
+p_2622,Tiếng Nhật,required
+p_2622,Tiếng Anh,required
+p_2622,Giao tiếp,required
+p_2622,Quản lý dự án,required
+p_2622,Agile,required
+p_2622,Supply Chain,required
+p_2622,Business Analysis,required
+p_434,Banking,required
+p_434,Quality Management,required
+p_434,Cải tiến quy trình,required
+p_434,Customer Experience,required
+p_434,Tư duy logic,required
+p_434,Giao tiếp,required
+p_434,Làm việc nhóm,required
+p_434,Lean Six Sigma,preferred
+p_434,BPMN,preferred
+p_1410,Thuyết trình,required
+p_1410,Giao tiếp,required
+p_1410,Technical Writing,required
+p_1410,Tư duy logic,required
+p_1410,Tiếng Anh,required
+p_1410,Làm việc nhóm,required
+p_1410,Finance,preferred
+p_1410,Banking,preferred
+p_2828,User Stories,required
+p_2828,Use Cases,required
+p_2828,Requirement Analysis,required
+p_2828,API Integration,required
+p_2828,Agile,required
+p_2828,Scrum,required
+p_2828,BPMN,required
+p_2828,UML,required
+p_2828,Jira,required
+p_2828,Confluence,required
+p_2828,SQL,required
+p_2828,Tiếng Anh,required
+p_2828,Technical Documentation,required
+p_2828,UAT,required
+p_2828,Business Analysis,required
+p_2828,Cloud,required
+p_2828,ROS,preferred
+p_2828,Computer Vision,preferred
+p_2828,LLM,preferred
+p_2828,AI Agents,preferred
+p_2828,Conversational AI,preferred
+p_2828,Robotics,preferred
+p_2828,Monitoring,preferred
+p_2828,Release Management,preferred
+p_419,Tiếng Anh,required
+p_419,Giao tiếp,required
+p_419,Requirement Analysis,required
+p_419,Polarion,required
+p_419,codeBeamer,required
+p_419,IBM DOORS,required
+p_419,Automotive,preferred
+p_419,Tiếng Hàn,preferred
+p_1430,Product Management,required
+p_1430,Product Strategy,required
+p_1430,E-commerce,required
+p_1430,SaaS,required
+p_1430,Logistics,required
+p_1430,Phân tích dữ liệu,required
+p_1430,Stakeholder Management,required
+p_1430,Mentoring,required
+p_1430,Giao tiếp,required
+p_1430,Tư duy logic,required
+p_1430,Tư duy chiến lược,required
+p_1430,Jira,required
+p_1430,Confluence,required
+p_1430,Miro,required
+p_1430,Figma,required
+p_1430,Notion,required
+p_1430,Tiếng Anh,required
+p_1430,API,preferred
+p_1430,Webhook,preferred
+p_1430,Database Design,preferred
+p_2722,Tiếng Nhật,required
+p_2722,Giao tiếp,required
+p_2722,Requirement Analysis,required
+p_2722,Java,required
+p_2722,Ruby on Rails,required
+p_2722,Vue.js,required
+p_2722,C#,required
+p_2722,PHP,required
+p_2722,Node.js,required
+p_2722,Android,required
+p_2722,iOS,required
+p_2722,C,required
+p_2722,C++,required
+p_2722,Salesforce,required
+p_2722,SAP,required
+p_2722,RPA,required
+p_2722,AWS,required
+p_2722,Aras,required
+p_2722,Oracle Database,required
+p_2722,ServiceNow,required
+p_2722,OutSystems,required
+p_2722,Power Platform,required
+p_2722,Trí tuệ nhân tạo,required
+p_2722,Product Lifecycle Management,required
+p_2722,Quản lý dự án,preferred
+p_2722,Leadership,preferred
+p_2722,Làm việc nhóm,preferred
+p_441,5G,required
+p_441,LTE,required
+p_441,Tiếng Anh,required
+p_441,Microsoft Office,required
+p_441,Excel,required
+p_441,PowerPoint,required
+p_2340,Tư duy chiến lược,required
+p_2340,Giao tiếp,required
+p_2340,Thuyết trình,required
+p_2340,Legal,required
+p_2340,Chữ ký số,preferred
+p_2340,Hợp đồng điện tử,preferred
+p_2340,Data Privacy,preferred
+p_2340,ERP,preferred
+p_2340,Trí tuệ nhân tạo,preferred
+p_2519,Use Cases,required
+p_2519,User Stories,required
+p_2519,Data Flow Diagram,required
+p_2519,BPMN,required
+p_2519,Technical Documentation,required
+p_2519,Tiếng Anh,required
+p_2519,Agile,required
+p_2519,Scrum,required
+p_2519,Waterfall,required
+p_2519,Jira,required
+p_2519,Confluence,required
+p_2519,Microsoft Office,required
+p_2519,Word,required
+p_2519,Excel,required
+p_2519,Visio,required
+p_2519,PowerPoint,required
+p_2519,Giao tiếp,required
+p_2519,Thuyết trình,required
+p_2519,Giải quyết vấn đề,required
+p_2519,Đàm phán,required
+p_2519,Quản lý xung đột,required
+p_2519,Quản lý thời gian,required
+p_2519,Làm việc nhóm,required
+p_2519,Business Analysis,required
+p_2519,Figma,required
+p_2519,Requirement Analysis,required
+p_1296,DevOps,required
+p_1296,Linux,required
+p_1296,Proxmox,required
+p_1296,VMware,required
+p_1296,Virtualization,required
+p_1296,Networking,required
+p_1296,TCP/IP,required
+p_1296,VLAN,required
+p_1296,Routing,required
+p_1296,Firewall,required
+p_1296,NAT,required
+p_1296,DNS,required
+p_1296,TLS,required
+p_1296,RAID,required
+p_1296,SAN,required
+p_1296,NAS,required
+p_1296,Containers,required
+p_1296,Bash,required
+p_1296,Python,required
+p_1296,Ansible,required
+p_1296,Technical Documentation,required
+p_1296,Leadership,required
+p_2621,Tiếng Anh,required
+p_2621,CI/CD,required
+p_2621,Test Automation,required
+p_2621,E2E Testing,required
+p_2621,Integration Testing,required
+p_2621,Regression Testing,required
+p_2621,Cloud,required
+p_2621,Giao tiếp,required
+p_2621,Playwright,required
+p_2621,TypeScript,required
+p_2621,JavaScript,required
+p_2621,GitHub Actions,required
+p_2621,Docker,required
+p_2621,DevOps,required
+p_2621,Quality Assurance,required
+p_430,Networking,required
+p_430,Microsoft 365,required
+p_430,Windows,required
+p_430,Giao tiếp,required
+p_430,Giải quyết vấn đề,required
+p_430,ISO 9001,preferred
+p_430,ISO 27001,preferred
+p_430,Active Directory,preferred
+p_430,Microsoft Azure,preferred
+p_430,PowerShell,preferred
+p_430,Python,preferred
+p_430,SQL,preferred
+p_430,Internal Audit,preferred
+p_1582,Storage,required
+p_1582,Virtualization,required
+p_1582,Networking,required
+p_1582,Backup,required
+p_1582,Data Center,required
+p_1582,Information Security,required
+p_1582,Tiếng Anh,required
+p_1582,Technical Documentation,required
+p_1582,Dell,preferred
+p_1582,Fortinet,preferred
+p_1582,VMware,preferred
+p_1582,Cisco,preferred
+p_1582,Ruijie,preferred
+p_1582,Mentoring,preferred
+p_1582,Healthcare,preferred
+p_1582,Education,preferred
+p_1582,Manufacturing,preferred
+p_1582,Energy,preferred
+p_2595,Leadership,required
+p_2595,TypeScript,required
+p_2595,JavaScript,required
+p_2595,Python,required
+p_2595,Java,required
+p_2595,Go,required
+p_2595,AWS,required
+p_2595,Tiếng Anh,required
+p_2595,Cursor,required
+p_2595,Claude Code,required
+p_2595,React,required
+p_2595,Vue.js,required
+p_2595,Next.js,required
+p_2595,FastAPI,required
+p_2595,Terraform,required
+p_2595,AWS CDK,required
+p_2595,CI/CD,required
+p_2595,Infrastructure as Code,required
+p_439,Phần cứng máy tính,required
+p_439,Windows,required
+p_439,Microsoft Office,required
+p_439,Backup,required
+p_439,Information Security,required
+p_439,Xử lý sự cố,required
+p_325,Tư duy logic,required
+p_325,Giải quyết vấn đề,required
+p_325,Giao tiếp,required
+p_325,Quản lý dự án,preferred
+p_325,Technical Documentation,preferred
+p_2479,Node.js,required
+p_2479,RESTful API,required
+p_2479,SOAP,required
+p_2479,MySQL,required
+p_2479,SQL Server,required
+p_2479,Git,required
+p_2479,SVN,required
+p_2479,Jira,required
+p_2479,Tiếng Anh,required
+p_2479,Giao tiếp,required
+p_2479,Express.js,required
+p_1979,Unity,required
+p_1979,C#,required
+p_1979,OOP,required
+p_1979,Game Development,required
+p_1979,RESTful API,required
+p_1979,JSON,required
+p_1979,Git,required
+p_1979,Data Structures,required
+p_1979,Design Patterns,preferred
+p_1979,Socket,preferred
+p_1979,Protobuf,preferred
+p_1979,SQL,preferred
+p_1979,MySQL,preferred
+p_1979,PostgreSQL,preferred
+p_1979,.NET Core,preferred
+p_1979,Android,preferred
+p_1979,iOS,preferred
+p_436,AI Agents,required
+p_436,Machine Learning,required
+p_436,Recommender Systems,required
+p_436,Search Engine,required
+p_436,API,preferred
+p_436,Data Structures,preferred
+p_436,Algorithms,preferred
+p_436,System Design,preferred
+p_436,Python,preferred
+p_436,Java,preferred
+p_436,Go,preferred
+p_436,Rust,preferred
+p_436,LLM,preferred
+p_436,RAG,preferred
+p_436,Embeddings,preferred
+p_436,Prompt Engineering,preferred
+p_436,A/B Testing,preferred
+p_436,MLOps,preferred
+p_436,NLP,preferred
+p_436,Giao tiếp,preferred
+p_2965,Java,required
+p_2965,OOP,required
+p_2965,Spring Boot,required
+p_2965,Spring,required
+p_2965,RESTful API,required
+p_2965,Microservices,required
+p_2965,SQL,required
+p_2965,NoSQL,required
+p_2965,Query Optimization,required
+p_2965,JWT,required
+p_2965,Giao tiếp,required
+p_2965,Tiếng Anh,required
+p_2965,Quản lý thời gian,required
+p_2965,Generative AI,required
+p_2965,Kafka,required
+p_2965,Docker,preferred
+p_2965,Redis,preferred
+p_2965,CI/CD,preferred
+p_1277,Python,required
+p_1277,Design Patterns,required
+p_1277,HTML,required
+p_1277,CSS,required
+p_1277,JavaScript,required
+p_1277,MySQL,required
+p_1277,PostgreSQL,required
+p_1277,MongoDB,required
+p_1277,RESTful API,required
+p_1277,GraphQL,required
+p_1277,gRPC,required
+p_1277,Git,required
+p_1277,Git Flow,required
+p_1277,Docker,required
+p_1277,Mentoring,required
+p_1277,Leadership,required
+p_1277,Giao tiếp,required
+p_1277,Tiếng Anh,required
+p_1277,FastAPI,preferred
+p_1277,Django,preferred
+p_1277,Flask,preferred
+p_1277,React,preferred
+p_1277,Angular,preferred
+p_1277,Vue.js,preferred
+p_1277,Java,preferred
+p_1277,PHP,preferred
+p_1277,Tiếng Nhật,preferred
+p_2473,Software Architecture,required
+p_2473,System Design,required
+p_2473,PostgreSQL,required
+p_2473,Oracle Database,required
+p_2473,SQL Server,required
+p_2473,Cloud,required
+p_2473,GCP,required
+p_2473,AWS,required
+p_2473,Microsoft Azure,required
+p_2473,Giải quyết vấn đề,required
+p_2473,Agile,required
+p_2473,Scrum,required
+p_2473,Giao tiếp,required
+p_2473,Stakeholder Management,required
+p_2473,Java,required
+p_2473,J2EE,required
+p_2473,Tiếng Anh,required
+p_2473,Mentoring,preferred
+p_2473,Leadership,preferred
+p_2289,Java,required
+p_2289,Spring,required
+p_2289,Spring Boot,required
+p_2289,RESTful API,required
+p_2289,JSON,required
+p_2289,Oracle Database,required
+p_2289,MySQL,required
+p_2289,MongoDB,required
+p_2289,Microservices,required
+p_2289,Event-Driven Architecture,required
+p_2289,Message-Driven Architecture,required
+p_2289,Domain-Driven Design,required
+p_2289,Jenkins,required
+p_2289,GitLab,required
+p_2289,Maven,required
+p_2289,Gradle,required
+p_2289,Docker,required
+p_2289,Jira,required
+p_2289,Kafka,required
+p_2289,Kibana,required
+p_2289,Monitoring,required
+p_2289,Application Security,required
+p_2289,OWASP,required
+p_2289,Encryption,required
+p_2289,Identity Management,required
+p_2289,Agile,required
+p_2289,Scrum,required
+p_2289,Requirement Analysis,required
+p_2289,Tư duy logic,required
+p_2289,Giải quyết vấn đề,required
+p_2289,Giao tiếp,required
+p_2289,Tiếng Anh,required
+p_2289,Mentoring,required
+p_2289,AWS,preferred
+p_2289,Banking,preferred
+p_2289,Finance,preferred
+p_1251,Manual Testing,required
+p_1251,STLC,required
+p_1251,Defect Management,required
+p_1251,SDLC,required
+p_1251,Test Case Design,required
+p_1251,Equivalence Partitioning,required
+p_1251,Boundary Value Analysis,required
+p_1251,Decision Table,required
+p_1251,API Testing,required
+p_1251,Postman,required
+p_1251,Hoppscotch,required
+p_1251,JSON,required
+p_1251,SQL,required
+p_1251,Web Testing,required
+p_1251,Mobile Testing,required
+p_1251,Giao tiếp,required
+p_1251,UAT,required
+p_1251,Critical Thinking,required
+p_1251,Làm việc nhóm,required
+p_1251,Automation Testing,preferred
+p_2985,Tiếng Nhật,required
+p_2985,Tiếng Anh,required
+p_2985,Software Testing,required
+p_2985,Requirement Analysis,required
+p_2985,Test Case Design,required
+p_2985,Test Estimation,required
+p_2985,API Testing,required
+p_2985,SQL Server,required
+p_2985,SQL,required
+p_2985,Redmine,required
+p_2985,Backlog,required
+p_2985,Jira,required
+p_2985,Git,required
+p_2985,Trí tuệ nhân tạo,required
+p_2985,Tư duy logic,required
+p_2985,Giải quyết vấn đề,required
+p_2985,Quality Assurance,required
+p_2985,Automation Testing,required
+p_2985,Power Automate,required
+p_422,SQL,required
+p_422,Postman,required
+p_422,Jira,required
+p_422,Làm việc nhóm,required
+p_422,Tiếng Anh,required
+p_422,Securities,preferred
+p_422,Banking,preferred
+p_422,Finance,preferred
+p_1359,SQL,required
+p_1359,API Testing,required
+p_1359,Postman,required
+p_1359,RESTful API,required
+p_1359,Risk-based Testing,required
+p_1359,Critical Thinking,required
+p_1359,Regression Testing,required
+p_1359,Python,required
+p_1359,JavaScript,required
+p_1359,TypeScript,required
+p_1359,CI/CD,required
+p_1359,Git,required
+p_1359,Jenkins,required
+p_1359,Agile,required
+p_1359,Prompt Engineering,required
+p_1359,Leadership,required
+p_1359,Giải quyết vấn đề,required
+p_1359,Technical Documentation,required
+p_1359,Automation Testing,required
+p_1359,Retail,preferred
+p_1359,POS,preferred
+p_1359,Robot Framework,preferred
+p_1359,Playwright,preferred
+p_1359,Selenium,preferred
+p_1359,Appium,preferred
+p_1359,Claude,preferred
+p_1359,ChatGPT,preferred
+p_1359,GitHub Copilot,preferred
+p_1359,DeepSeek,preferred
+p_2751,Quality Assurance,required
+p_2751,Black-box Testing,required
+p_2751,White-box Testing,required
+p_2751,Regression Testing,required
+p_2751,Smoke Testing,required
+p_2751,UAT,required
+p_2751,Selenium,required
+p_2751,Appium,required
+p_2751,Detox,required
+p_2751,API Testing,required
+p_2751,Postman,required
+p_2751,REST Assured,required
+p_2751,Performance Testing,required
+p_2751,JMeter,required
+p_2751,k6,required
+p_2751,Jira,required
+p_2751,Bug Tracking,required
+p_2751,Giao tiếp,required
+p_2751,BrowserStack,required
+p_2751,TestFlight,required
+p_2751,Google Play Console,required
+p_2751,Confluence,required
+p_2751,Slack,required
+p_2751,Sentry,required
+p_2751,Automation Testing,required
+p_2751,Mobile Testing,preferred
+p_424,SDLC,required
+p_424,STLC,required
+p_424,Software Testing,required
+p_424,Data Testing,required
+p_424,Information Security,required
+p_424,Security Testing,required
+p_424,Machine Learning,required
+p_424,LLM,required
+p_424,Prompt Engineering,required
+p_424,Model Evaluation,required
+p_424,Giải quyết vấn đề,required
+p_424,Giao tiếp,required
+p_424,Làm việc nhóm,required
+p_424,Automation Testing,preferred
+p_424,DeepEval,preferred
+p_424,RAGAS,preferred
+p_424,API Testing,preferred
+p_424,SQL,preferred
+p_424,Performance Testing,preferred
+p_424,Jira,preferred
+p_1201,Tiếng Anh,required
+p_1201,Giao tiếp,required
+p_1201,Machine Learning,required
+p_1201,Python,required
+p_1201,SQL,required
+p_1201,Probability,required
+p_1201,Statistics,required
+p_1201,Feature Engineering,required
+p_1201,Embeddings,required
+p_1201,Transformers,required
+p_1201,Hugging Face,required
+p_1201,Fine-tuning,required
+p_1201,PyTorch,required
+p_1201,TensorFlow,required
+p_1201,scikit-learn,required
+p_1201,Recommender Systems,required
+p_1201,NLP,required
+p_1201,Computer Vision,required
+p_1201,Docker,required
+p_1201,MLOps,required
+p_1201,Git,required
+p_1201,Mentoring,required
+p_1201,Image Segmentation,preferred
+p_1201,Pose Estimation,preferred
+p_1201,Time Series,preferred
+p_1201,Model Compression,preferred
+p_1201,AWS,preferred
+p_1201,GCP,preferred
+p_1201,Microsoft Azure,preferred
+p_1201,Data Annotation,preferred
+p_2610,Probability,required
+p_2610,Statistics,required
+p_2610,Discrete Mathematics,required
+p_2610,Hypothesis Testing,required
+p_2610,A/B Testing,required
+p_2610,Machine Learning,required
+p_2610,XGBoost,required
+p_2610,LightGBM,required
+p_2610,Feature Engineering,required
+p_2610,Model Evaluation,required
+p_2610,Python,required
+p_2610,Pandas,required
+p_2610,NumPy,required
+p_2610,SQL,required
+p_2610,Data Science,required
+p_2610,Phân tích dữ liệu,required
+p_425,Machine Learning,required
+p_425,Deep Learning,required
+p_425,Computer Vision,required
+p_425,Python,required
+p_425,C++,required
+p_425,PyTorch,required
+p_425,TensorFlow,required
+p_425,Giải quyết vấn đề,required
+p_425,Làm việc nhóm,required
+p_425,Autonomous Driving,preferred
+p_425,Robotics,preferred
+p_425,Sensor Fusion,preferred
+p_425,3D Geometry,preferred
+p_425,Imitation Learning,preferred
+p_425,Transformers,preferred
+p_425,Distributed Training,preferred
+p_425,Simulation,preferred
+p_425,MLOps,preferred
+p_425,TensorRT,preferred
+p_425,ONNX,preferred
+p_425,Model Compression,preferred
+p_1829,Tiếng Anh,required
+p_1829,Data Modeling,required
+p_1829,SQL,required
+p_1829,Tableau,required
+p_1829,Qlik,required
+p_1829,Power BI,required
+p_1829,Google Data Studio,required
+p_1829,Python,required
+p_1829,R,required
+p_1829,Trí tuệ nhân tạo,required
+p_1829,Tư duy logic,required
+p_1829,Giao tiếp,required
+p_1829,Làm việc nhóm,required
+p_1829,Phân tích dữ liệu,required
+p_1829,Finance,preferred
+p_1829,E-commerce,preferred
+p_1829,Probability,preferred
+p_1829,Statistics,preferred
+p_1829,Machine Learning,preferred
+p_1829,Big Data,preferred
+p_1829,Apache Spark,preferred
+p_1829,AWS,preferred
+p_1829,Databricks,preferred
+p_2765,Solution Architecture,required
+p_2765,Machine Learning,required
+p_2765,Generative AI,required
+p_2765,LLM,required
+p_2765,RAG,required
+p_2765,Cloud,required
+p_2765,Microservices,required
+p_2765,API,required
+p_2765,ETL,required
+p_2765,Python,required
+p_2765,System Design,required
+p_2765,Giải quyết vấn đề,required
+p_2765,Giao tiếp,required
+p_443,Phân tích dữ liệu,required
+p_443,Risk Analytics,required
+p_443,Internal Audit,required
+p_443,IT Audit,required
+p_443,SQL,required
+p_443,Oracle Database,required
+p_443,SQL Server,required
+p_443,PostgreSQL,required
+p_443,Data Lake,required
+p_443,Python,required
+p_443,Alteryx,required
+p_443,R,required
+p_443,Data Visualization,required
+p_443,Power BI,required
+p_443,Tableau,required
+p_443,Excel,required
+p_443,Power Query,required
+p_443,ITGC,required
+p_443,Data Privacy,required
+p_443,Làm việc nhóm,required
+p_443,Tiếng Anh,required
+p_443,Banking,required
+p_443,Microsoft Certified Data Analyst Associate,preferred
+p_443,ACDA,preferred
+p_443,CISA,preferred
+p_443,CDPSE,preferred
+p_443,CIA,preferred
+p_1266,Java,required
+p_1266,Spring Boot,required
+p_1266,React,required
+p_1266,Next.js,required
+p_1266,RESTful API,required
+p_1266,SQL,required
+p_1266,Git,required
+p_1266,Docker,required
+p_1266,Microservices,required
+p_1266,Kafka,required
+p_1266,RabbitMQ,required
+p_1266,Agile,required
+p_1266,Scrum,required
+p_1266,System Design,required
+p_1266,Giải quyết vấn đề,required
+p_1266,Presales,required
+p_1266,Event Sourcing,preferred
+p_1266,CQRS,preferred
+p_1266,Domain-Driven Design,preferred
+p_1266,Clean Architecture,preferred
+p_1266,Camunda,preferred
+p_1266,Kong,preferred
+p_1266,Debezium,preferred
+p_1266,Elasticsearch,preferred
+p_1266,.NET,preferred
+p_1266,NestJS,preferred
+p_1266,React Native,preferred
+p_1266,Kubernetes,preferred
+p_1266,Redis,preferred
+p_1266,PostgreSQL,preferred
+p_1266,MongoDB,preferred
+p_1266,OpenAI API,preferred
+p_1266,Claude,preferred
+p_1266,Gemini,preferred
+p_1266,LangChain,preferred
+p_1266,RAG,preferred
+p_1266,Vector Database,preferred
+p_1266,AI Agents,preferred
+p_1266,Insurance,preferred
+p_2882,Python,required
+p_2882,Tiếng Anh,required
+p_2882,SQL,required
+p_2882,PostgreSQL,required
+p_2882,Query Optimization,required
+p_2882,Database Design,required
+p_2882,ETL,required
+p_2882,AWS,required
+p_2882,AWS Step Functions,required
+p_2882,AWS Lambda,required
+p_2882,AWS Fargate,required
+p_2882,Amazon Aurora,required
+p_2882,Infrastructure as Code,required
+p_2882,AWS CDK,required
+p_2882,Terraform,required
+p_2882,CloudFormation,required
+p_2882,Test Automation,required
+p_2882,Docker,required
+p_2882,CI/CD,required
+p_2882,Monitoring,required
+p_2882,Trí tuệ nhân tạo,required
+p_2882,Machine Learning,preferred
+p_2882,LLM,preferred
+p_2882,Data Quality,preferred
+p_423,Banking,required
+p_423,Microservices,required
+p_423,Clean Architecture,required
+p_423,Domain-Driven Design,required
+p_423,Java,required
+p_423,J2EE,required
+p_423,Web Services,required
+p_423,JMS,required
+p_423,Oracle Database,required
+p_423,MySQL,required
+p_423,PostgreSQL,required
+p_423,Design Patterns,required
+p_423,Data Structures,required
+p_423,Algorithms,required
+p_423,OOP,required
+p_423,Redis,required
+p_423,Memcached,required
+p_423,Message Queue,required
+p_423,Kafka,required
+p_423,RabbitMQ,required
+p_423,ActiveMQ,required
+p_423,Leadership,required
+p_423,Làm việc nhóm,required
+p_423,Giao tiếp,required
+p_423,Đàm phán,required
+p_423,Tiếng Anh,required
+p_423,Quản lý thời gian,required
+p_423,Generative AI,preferred
+p_423,AI Agents,preferred
+p_423,BPM,preferred
+p_423,ECM,preferred
+p_423,ERP,preferred
+p_423,Payment,preferred
+p_2385,.NET,required
+p_2385,ASP.NET,required
+p_2385,VB6,required
+p_2385,Vue.js,required
+p_2385,Node.js,required
+p_2385,SQL Server,required
+p_2385,Giải quyết vấn đề,required
+p_2385,Làm việc nhóm,required
+p_2385,Tibero,preferred
+p_817,Android,required
+p_817,Kotlin,required
+p_817,Retrofit,required
+p_817,RESTful API,required
+p_817,JSON,required
+p_817,Push Notification,required
+p_817,Fabric,required
+p_817,Tiếng Anh,required
+p_817,MVVM,preferred
+p_817,Clean Architecture,preferred
+p_817,Kotlin Coroutines,preferred
+p_817,Android Jetpack,preferred
+p_817,Room,preferred
+p_817,Jetpack Compose,preferred
+p_817,Unit Testing,preferred
+p_817,UI Testing,preferred
+p_817,Payment,preferred
+p_817,Banking,preferred
+p_2741,Làm việc nhóm,required
+p_2741,Tiếng Anh,required
+p_2741,Algorithms,required
+p_2741,Data Structures,required
+p_2741,OOP,required
+p_2741,C,required
+p_2741,C++,required
+p_2741,Java,required
+p_2741,C#,required
+p_2741,.NET,required
+p_2741,Xcode,required
+p_2741,Android Studio,required
+p_2741,Visual Studio Code,required
+p_2741,iOS,required
+p_2741,Android,required
+p_2741,Objective-C,required
+p_2741,Swift,required
+p_1239,Ad Monetization,required
+p_1239,Google AdMob,required
+p_1239,AppLovin MAX,required
+p_1239,ironSource,required
+p_1239,Phân tích dữ liệu,required
+p_2563,Java,required
+p_2563,.NET,required
+p_2563,JavaScript,required
+p_2563,TypeScript,required
+p_2563,Node.js,required
+p_2563,React,required
+p_2563,Angular,required
+p_2563,Vue.js,required
+p_2563,OOP,required
+p_2563,API,required
+p_2563,Git,required
+p_2563,SDLC,required
+p_2563,Tiếng Nhật,required
+p_2563,Trí tuệ nhân tạo,required
+p_1298,HTML,required
+p_1298,CSS,required
+p_1298,JavaScript,required
+p_1298,Responsive Design,required
+p_1298,Tư duy logic,required
+p_1298,WordPress,required
+p_1298,Next.js,required
+p_1298,React,required
+p_1298,Tailwind CSS,required
+p_1298,Git,required
+p_1298,Figma,required
+p_1298,Claude,required
+p_1298,ChatGPT,required
+p_1298,Gemini,required
+p_1298,Prompt Engineering,required
+p_1298,Claude Code,preferred
+p_1298,Cursor,preferred
+p_1298,GitHub Copilot,preferred
+p_2631,JavaScript,required
+p_2631,TypeScript,required
+p_2631,React,required
+p_2631,UI/UX Design,required
+p_2631,Làm việc nhóm,required
+p_2631,Next.js,required
+p_1201,cloud_computing,preferred
+p_1239,attention_to_detail,required
+p_1239,logical_thinking,required
+p_1251,attention_to_detail,required
+p_1251,http,required
+p_1266,artificial_intelligence,preferred
+p_1266,llm,preferred
+p_1277,rdbms,required
+p_1298,artificial_intelligence,preferred
+p_1359,adaptability,required
+p_1430,leadership,required
+p_1829,fintech,preferred
+p_1829,rdbms,required
+p_1979,networking,preferred
+p_2289,api,required
+p_2289,attention_to_detail,required
+p_2385,rdbms,required
+p_2473,rdbms,required
+p_2479,api,required
+p_2479,scrum,required
+p_2519,logical_thinking,required
+p_2563,rdbms,required
+p_2722,embedded,required
+p_2751,attention_to_detail,required
+p_2751,logical_thinking,required
+p_2828,artificial_intelligence,required
+p_2828,iot,required
+p_2965,artificial_intelligence,required
+p_2965,http,required
+p_2965,rdbms,required
+p_2965,security,required
+p_2985,adaptability,required
+p_422,rdbms,required
+p_422,software_testing,required
+p_423,artificial_intelligence,preferred
+p_423,caching,required
+p_424,artificial_intelligence,required
+p_424,attention_to_detail,required
+p_425,artificial_intelligence,required
+p_425,etl,preferred
+p_425,leadership,required
+p_425,system_design,required
+p_436,artificial_intelligence,required
+p_438,rdbms,required
+p_441,networking,required
+p_443,rdbms,required
+p_817,http,required

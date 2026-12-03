@@ -1,0 +1,648 @@
+{
+  "model_version": "dict-b4ac5c40+rules-v1-eb5abe00+jev_local_v1",
+  "tier3": false,
+  "dev_50": {
+    "micro": {
+      "skill": {
+        "precision": 0.995,
+        "recall": 0.673,
+        "f1": 0.803,
+        "tp": 402,
+        "pred": 404,
+        "gold": 597
+      },
+      "skill_level": {
+        "precision": 0.975,
+        "recall": 0.66,
+        "f1": 0.787,
+        "tp": 394,
+        "pred": 404,
+        "gold": 597
+      }
+    },
+    "macro_f1_theo_jd": 0.719
+  },
+  "test_50": {
+    "micro": {
+      "skill": {
+        "precision": 0.94,
+        "recall": 0.733,
+        "f1": 0.824,
+        "tp": 654,
+        "pred": 696,
+        "gold": 892
+      },
+      "skill_level": {
+        "precision": 0.927,
+        "recall": 0.723,
+        "f1": 0.812,
+        "tp": 645,
+        "pred": 696,
+        "gold": 892
+      }
+    },
+    "macro_f1_theo_jd": 0.803,
+    "the_may": 696,
+    "the_chuan": 892
+  },
+  "gop_100": {
+    "micro": {
+      "skill": {
+        "precision": 0.96,
+        "recall": 0.709,
+        "f1": 0.816,
+        "tp": 1056,
+        "pred": 1100,
+        "gold": 1489
+      },
+      "skill_level": {
+        "precision": 0.945,
+        "recall": 0.698,
+        "f1": 0.803,
+        "tp": 1039,
+        "pred": 1100,
+        "gold": 1489
+      }
+    }
+  },
+  "test_theo_nhom_nghe": {
+    "Backend": {
+      "precision": 0.979,
+      "recall": 0.911,
+      "f1": 0.944,
+      "tp": 143,
+      "pred": 146,
+      "gold": 157
+    },
+    "Frontend": {
+      "precision": 0.943,
+      "recall": 0.825,
+      "f1": 0.88,
+      "tp": 33,
+      "pred": 35,
+      "gold": 40
+    },
+    "Fullstack": {
+      "precision": 0.951,
+      "recall": 0.743,
+      "f1": 0.834,
+      "tp": 78,
+      "pred": 82,
+      "gold": 105
+    },
+    "Mobile": {
+      "precision": 0.929,
+      "recall": 0.65,
+      "f1": 0.765,
+      "tp": 26,
+      "pred": 28,
+      "gold": 40
+    },
+    "Data & AI": {
+      "precision": 0.906,
+      "recall": 0.664,
+      "f1": 0.767,
+      "tp": 87,
+      "pred": 96,
+      "gold": 131
+    },
+    "DevOps & Cloud": {
+      "precision": 0.904,
+      "recall": 0.725,
+      "f1": 0.805,
+      "tp": 66,
+      "pred": 73,
+      "gold": 91
+    },
+    "QA / Tester": {
+      "precision": 0.917,
+      "recall": 0.71,
+      "f1": 0.8,
+      "tp": 88,
+      "pred": 96,
+      "gold": 124
+    },
+    "Product / BA / Khác": {
+      "precision": 0.95,
+      "recall": 0.652,
+      "f1": 0.773,
+      "tp": 133,
+      "pred": 140,
+      "gold": 204
+    }
+  },
+  "test_theo_nguon": {
+    "itviec": {
+      "precision": 0.941,
+      "recall": 0.808,
+      "f1": 0.869,
+      "tp": 256,
+      "pred": 272,
+      "gold": 317
+    },
+    "topcv": {
+      "precision": 0.948,
+      "recall": 0.714,
+      "f1": 0.814,
+      "tp": 272,
+      "pred": 287,
+      "gold": 381
+    },
+    "vietnamworks": {
+      "precision": 0.92,
+      "recall": 0.649,
+      "f1": 0.761,
+      "tp": 126,
+      "pred": 137,
+      "gold": 194
+    }
+  },
+  "loi_test": {
+    "bo_sot_theo_nguyen_nhan": {
+      "co_trong_tu_dien_khong_bat_duoc": 50,
+      "ngoai_tu_dien": 188
+    },
+    "ngoai_tu_dien_hay_gap": [
+      [
+        "Banking",
+        8
+      ],
+      [
+        "AI Agents",
+        4
+      ],
+      [
+        "Finance",
+        4
+      ],
+      [
+        "SDLC",
+        3
+      ],
+      [
+        "Claude",
+        3
+      ],
+      [
+        "Embeddings",
+        2
+      ],
+      [
+        "Feature Engineering",
+        2
+      ],
+      [
+        "Model Compression",
+        2
+      ],
+      [
+        "STLC",
+        2
+      ],
+      [
+        "Gemini",
+        2
+      ],
+      [
+        "ChatGPT",
+        2
+      ],
+      [
+        "Claude Code",
+        2
+      ],
+      [
+        "Cursor",
+        2
+      ],
+      [
+        "Tư duy chiến lược",
+        2
+      ],
+      [
+        "Backup",
+        2
+      ],
+      [
+        "Fortinet",
+        2
+      ],
+      [
+        "Data Privacy",
+        2
+      ],
+      [
+        "Model Evaluation",
+        2
+      ],
+      [
+        "Robotics",
+        2
+      ],
+      [
+        "Payment",
+        2
+      ],
+      [
+        "Internal Audit",
+        2
+      ],
+      [
+        "Data Annotation",
+        1
+      ],
+      [
+        "Fine-tuning",
+        1
+      ],
+      [
+        "Image Segmentation",
+        1
+      ],
+      [
+        "Pose Estimation",
+        1
+      ],
+      [
+        "Ad Monetization",
+        1
+      ],
+      [
+        "AppLovin MAX",
+        1
+      ],
+      [
+        "Google AdMob",
+        1
+      ],
+      [
+        "ironSource",
+        1
+      ],
+      [
+        "Boundary Value Analysis",
+        1
+      ],
+      [
+        "Decision Table",
+        1
+      ],
+      [
+        "Defect Management",
+        1
+      ],
+      [
+        "Equivalence Partitioning",
+        1
+      ],
+      [
+        "Hoppscotch",
+        1
+      ],
+      [
+        "Camunda",
+        1
+      ],
+      [
+        "Debezium",
+        1
+      ],
+      [
+        "Insurance",
+        1
+      ],
+      [
+        "Kong",
+        1
+      ],
+      [
+        "Presales",
+        1
+      ],
+      [
+        "NAT",
+        1
+      ]
+    ],
+    "co_trong_tu_dien_ma_khong_bat": [
+      [
+        "Làm việc nhóm → teamwork",
+        4
+      ],
+      [
+        "Mentoring → mentoring",
+        3
+      ],
+      [
+        "Leadership → leadership",
+        3
+      ],
+      [
+        "Prompt Engineering → prompt_engineering",
+        3
+      ],
+      [
+        "Recommender Systems → recommender",
+        2
+      ],
+      [
+        "Technical Documentation → technical_writing",
+        2
+      ],
+      [
+        "Thuyết trình → presentation",
+        2
+      ],
+      [
+        "Query Optimization → query_optimization",
+        2
+      ],
+      [
+        "Git → git",
+        1
+      ],
+      [
+        "MLOps → mlops",
+        1
+      ],
+      [
+        "NLP → nlp",
+        1
+      ],
+      [
+        "Time Series → time_series",
+        1
+      ],
+      [
+        "Phân tích dữ liệu → data_analysis",
+        1
+      ],
+      [
+        "Mobile Testing → mobile_testing",
+        1
+      ],
+      [
+        "GitHub Copilot → github",
+        1
+      ],
+      [
+        "RESTful API → rest_api",
+        1
+      ],
+      [
+        "Database Design → database_design",
+        1
+      ],
+      [
+        "Stakeholder Management → stakeholder_management",
+        1
+      ],
+      [
+        "Networking → networking",
+        1
+      ],
+      [
+        "Data Modeling → database_design",
+        1
+      ],
+      [
+        "ERP → erp",
+        1
+      ],
+      [
+        "Regression Testing → software_testing",
+        1
+      ],
+      [
+        "Trí tuệ nhân tạo → artificial_intelligence",
+        1
+      ],
+      [
+        "Requirement Analysis → business_analysis",
+        1
+      ],
+      [
+        "Quản lý dự án → project_management",
+        1
+      ],
+      [
+        "Computer Vision → computer_vision",
+        1
+      ],
+      [
+        "Test Automation → automation_testing",
+        1
+      ],
+      [
+        "AWS Lambda → aws_lambda",
+        1
+      ],
+      [
+        "Kafka → kafka",
+        1
+      ],
+      [
+        "Memcached → memcached",
+        1
+      ],
+      [
+        "Message Queue → message_queue",
+        1
+      ],
+      [
+        "MySQL → mysql",
+        1
+      ],
+      [
+        "RabbitMQ → rabbitmq",
+        1
+      ],
+      [
+        "Transformers → huggingface",
+        1
+      ],
+      [
+        "Source Code Review → code_review",
+        1
+      ],
+      [
+        "Firewall → firewall",
+        1
+      ],
+      [
+        "UI Testing → software_testing",
+        1
+      ]
+    ],
+    "the_sai": [
+      [
+        "p_1201",
+        "software_testing"
+      ],
+      [
+        "p_1251",
+        "android"
+      ],
+      [
+        "p_1251",
+        "dsa"
+      ],
+      [
+        "p_1251",
+        "ios"
+      ],
+      [
+        "p_1266",
+        "api"
+      ],
+      [
+        "p_1296",
+        "security"
+      ],
+      [
+        "p_1296",
+        "time_management"
+      ],
+      [
+        "p_1298",
+        "self_learning"
+      ],
+      [
+        "p_1359",
+        "artificial_intelligence"
+      ],
+      [
+        "p_1359",
+        "business_analysis"
+      ],
+      [
+        "p_1359",
+        "test_case"
+      ],
+      [
+        "p_1829",
+        "technical_writing"
+      ],
+      [
+        "p_1829",
+        "user_story"
+      ],
+      [
+        "p_2473",
+        "adaptability"
+      ],
+      [
+        "p_2473",
+        "artificial_intelligence"
+      ],
+      [
+        "p_2595",
+        "communication"
+      ],
+      [
+        "p_2595",
+        "japanese"
+      ],
+      [
+        "p_2631",
+        "threejs"
+      ],
+      [
+        "p_2741",
+        "security"
+      ],
+      [
+        "p_2751",
+        "test_case"
+      ],
+      [
+        "p_2751",
+        "user_story"
+      ],
+      [
+        "p_2765",
+        "artificial_intelligence"
+      ],
+      [
+        "p_2828",
+        "hardware"
+      ],
+      [
+        "p_2828",
+        "networking"
+      ],
+      [
+        "p_2828",
+        "product_management"
+      ],
+      [
+        "p_2828",
+        "software_testing"
+      ],
+      [
+        "p_2828",
+        "test_case"
+      ],
+      [
+        "p_2882",
+        "aws_ecs"
+      ],
+      [
+        "p_2882",
+        "software_testing"
+      ],
+      [
+        "p_325",
+        "networking"
+      ],
+      [
+        "p_423",
+        "sql"
+      ],
+      [
+        "p_436",
+        "monitoring"
+      ],
+      [
+        "p_438",
+        "software_testing"
+      ],
+      [
+        "p_439",
+        "networking"
+      ],
+      [
+        "p_439",
+        "veeam"
+      ],
+      [
+        "p_441",
+        "system_design"
+      ],
+      [
+        "p_443",
+        "artificial_intelligence"
+      ],
+      [
+        "p_443",
+        "leadership"
+      ],
+      [
+        "p_443",
+        "security"
+      ],
+      [
+        "p_443",
+        "software_testing"
+      ],
+      [
+        "p_443",
+        "statistics"
+      ],
+      [
+        "p_817",
+        "networking"
+      ]
+    ]
+  }
+}

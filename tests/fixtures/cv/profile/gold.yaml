@@ -27,7 +27,7 @@ cvs:
     years_exp: 6.5          # 06/2020 – 12/2021 và 01/2022 – nay = 78 tháng
     strong: [power_bi, python, pandas, sql, excel, data_visualization, data_analysis, scikit_learn,
              ab_testing]             # "Designed A/B tests" (alias thêm ở S3-D06)
-    listed: [statistics, tableau, time_series]
+    listed: [statistics, tableau, time_series, mentoring]  # S7-D05: "Volunteer data mentor"
     evidence:
       excel: {section: experience, context: Green River Consulting}
       scikit_learn: {section: projects, context: Customer Churn Prediction}
