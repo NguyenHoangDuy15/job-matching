@@ -68,6 +68,7 @@ def test_health_reports_last_error_and_cors_exposes_server_timing():
             "corpus_size": None,
             "load_seconds": None,
             "last_error": "OperationalError: password authentication failed",
+            "refresh_skipped": 0,
         }
         r = client.get("/health", headers={"Origin": "http://localhost:3000"})
         assert "server-timing" in r.headers["access-control-expose-headers"].lower()

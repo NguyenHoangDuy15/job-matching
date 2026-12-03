@@ -49,6 +49,15 @@ select j.id, j.title, c.name, j.status::text, j.valid_through, j.apply_url, j.pu
   from core.jobs j left join core.companies c on c.id = j.company_id
  where j.public_id = %(pid)s::uuid and j.origin = 'crawled'
 """
+_FINGERPRINT_SQL = """
+select (select count(*) from core.jobs where status = 'open'),
+       (select max(updated_at) from core.jobs),
+       (select max(id) from core.jobs),
+       (select count(*) from core.job_skills),
+       (select max(labeled_at) from core.job_skills),
+       (select max(id) from core.job_chunks),
+       (select max(week_start) from mart.skill_weekly)
+"""
 _STILL_OPEN_SQL = f"select j.id from core.jobs j where j.id = any(%(ids)s) and {_OPEN}"
 
 
@@ -164,6 +173,14 @@ class MatcherDB:
         with self.connect() as conn:
             row = conn.execute(_JOB_TEXT_SQL, {"pid": public_id}).fetchone()
         return dict(zip(cols, row, strict=True)) if row else None
+
+    def fingerprint(self) -> tuple:
+        """Dấu vân tay rẻ của mọi thứ snapshot đọc (S7-D04): tin mở, lần sửa tin mới nhất, thẻ
+        kỹ năng (số dòng + lần gắn mới nhất `labeled_at`: gắn lại mà số dòng không đổi vẫn bắt
+        được), đoạn vector mới nhất, tuần thống kê thị trường. Chỉ đếm / max trên cột hẹp.
+        Không đổi → RefreshingIndex không dựng lại kho (~40 giây CPU trên Render 0,1 CPU)."""
+        with self.connect() as conn:
+            return tuple(conn.execute(_FINGERPRINT_SQL).fetchone())
 
     def still_open(self, ids: list[int]) -> set[int]:
         """Trong `ids`, các tin vẫn còn mở và còn hạn NGAY LÚC NÀY (snapshot có thể cũ ≤ 1 giờ)."""
