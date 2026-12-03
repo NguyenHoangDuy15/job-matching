@@ -81,6 +81,38 @@ nguyên văn: trùng tin, thứ tự, điểm, thành phần, kỹ năng khớp 
 một điểm nghẽn lớn để cắt. **Kết luận giữ nguyên: cần máy ≥ 0,5 CPU** (mục 4). Tối ưu này vẫn có
 ích: ở mọi gói máy, mỗi lượt Top N rẻ hơn ~1/3.
 
+## 3c. Rút thời gian máy thức dậy (03/12/2026)
+
+**Vấn đề:** production (`ops.api_metrics`, 25/11–03/12) có **94/164 lượt chấm nhận 503** "kho tin chưa
+sẵn sàng". Gói Free ngủ sau 15 phút; khi thức, API dựng lại kho tin trong RAM mất **41,6 s** (đo trên
+Render 03/12), trong lúc đó mọi lượt chấm bị từ chối.
+
+**Đo từng bước** (Docker 0,1 CPU, 1.435 tin): đọc DB ~10 s; **tách từ cho BM25 31 s**; dựng bộ so khớp
+kỹ năng ~10 s; dựng chỉ mục 6 s. Tách từ chậm vì 3 chỗ chạy từng ký tự / làm lại việc thừa:
+
+| Chỗ chậm | Sửa | Kết quả |
+|---|---|---|
+| `prepare()` hạ chữ thường từng ký tự bằng vòng lặp Python | `str.lower()` cả chuỗi; giữ đường cũ cho 2 ca hiếm làm đổi kết quả ("İ" hạ thành 2 ký tự, "Σ" cuối từ) | giống hệt |
+| `fold()` bỏ dấu từng ký tự | `str.translate` với bảng xóa mọi dấu kết hợp | giống hệt |
+| `_window()` cắt **cả văn bản phía trước** thành từ, và làm lại cho từng từ ngữ cảnh của cùng một kỹ năng | chỉ cắt đúng `window` từ sát chỗ khớp (`rsplit`/`split` có giới hạn), tính một lần mỗi lần khớp; `_norm` có cache | giống hệt |
+
+| Đo | Trước | Sau |
+|---|---:|---:|
+| Tách từ 1.435 tin, CPU (máy Mac) | 1,92 s | **0,81 s** (−58%) |
+| Dựng kho tin, Docker 0,1 CPU (2 lần) | 83,7 / 96,5 s | **52,7 / 50,7 s** (−40%) |
+| Token sinh ra (555.240 token) | — | giống hệt từng token |
+| F1 trích kỹ năng 100 JD (dev / test / gộp) | 0,849 / 0,821 / 0,832 | 0,849 / 0,821 / 0,832 |
+
+Docker 0,1 CPU chậm hơn Render (cùng code cũ: Docker ~90 s, Render 41,6 s), nên trên Render dự kiến
+còn khoảng **25 s**. Cùng bộ so khớp này dùng khi crawl gắn kỹ năng và khi đọc CV, nên hai việc đó cũng
+nhanh hơn. Test: `tests/unit/test_matcher_fast_paths.py` so với bản cài đặt cũ trên 2.000 chuỗi Unicode
+ngẫu nhiên và mọi vị trí khớp / mọi cỡ cửa sổ.
+
+**Giảm tiếp (chưa làm, cần migration):** lưu sẵn token của từng tin vào DB lúc crawl
+(`core.job_tokens`, kèm phiên bản bộ tách từ) để API chỉ đọc lên — bỏ được ~31 s tách từ và ~10 s dựng
+bộ so khớp ở 0,1 CPU. Nếu Tùng bật UptimeRobot ping `/health` 5 phút/lần (S7-T05) thì máy gần như không
+ngủ trong giờ dùng và bước này có thể không cần.
+
 ## 4. Phương án không tốn tiền (đo thêm 03/12/2026)
 
 Cùng kịch bản 20 người, **2 CPU** và độ trễ thật từ Việt Nam tới Supabase Singapore (RPC 100 ms,

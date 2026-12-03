@@ -8,6 +8,7 @@ Hai bản `cased` và `lower` luôn dài bằng nhau nên vị trí khớp dùng
 import re
 import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
 
 from flashtext import KeywordProcessor
 
@@ -31,12 +32,20 @@ class SkillMatch:
 
 
 def prepare(text: str) -> tuple[str, str]:
-    """(cased, lower): NFC + gộp khoảng trắng; lower giữ nguyên độ dài từng ký tự."""
+    """(cased, lower): NFC + gộp khoảng trắng; lower giữ nguyên độ dài từng ký tự.
+
+    Đường nhanh: `str.lower()` cả chuỗi cho cùng kết quả với hạ từng ký tự, trừ (a) ký tự hạ
+    thành nhiều ký tự ("İ") — khi đó độ dài đổi — và (b) "Σ" cuối từ (CPython hạ thành "ς").
+    Hai trường hợp đó đi đường chậm, giữ đúng hành vi cũ (S7-D04: nhanh ~10 lần khi dựng BM25).
+    """
     cased = " ".join(unicodedata.normalize("NFC", text).split())
-    lower = "".join(ch.lower() if len(ch.lower()) == 1 else ch for ch in cased)
+    lower = cased.lower()
+    if len(lower) != len(cased) or "Σ" in cased:
+        lower = "".join(ch.lower() if len(ch.lower()) == 1 else ch for ch in cased)
     return cased, lower
 
 
+@lru_cache(maxsize=8192)
 def _norm(term: str) -> str:
     return prepare(term)[1]
 
@@ -152,13 +161,18 @@ class SkillMatcher:
             return False
         if any(self._is_list_neighbour(m, a, lower) for a in anchors if a.skill_id != m.skill_id):
             return True
-        return any(_contains_phrase(self._window(m, lower), _norm(w)) for w in skill.context)
+        around = self._window(m, lower)  # tính một lần cho mọi từ ngữ cảnh
+        return any(_contains_phrase(around, _norm(w)) for w in skill.context)
 
     def _window(self, m: SkillMatch, lower: str) -> str:
         rule = self._owner[m.term].rule
         window = rule.window if rule else 6
-        before = lower[: m.start].split()[-window:]
-        after = lower[m.end :].split()[:window]
+        if window <= 0:  # [-0:] lấy cả danh sách: giữ đúng hành vi cũ
+            before = lower[: m.start].split()[-window:]
+            after = lower[m.end :].split()[:window]
+        else:  # chỉ cắt `window` từ sát chỗ khớp thay vì cả văn bản (S7-D04)
+            before = lower[: m.start].rsplit(None, window)[-window:]
+            after = lower[m.end :].split(None, window)[:window]
         return " ".join([*before, "|", *after])
 
     def _rejected(self, m: SkillMatch, lower: str) -> bool:
