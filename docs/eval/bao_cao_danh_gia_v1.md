@@ -76,6 +76,8 @@ uv run python scripts/eval_en06.py grid --base-weights '{"K":0.25,"M":0.35,"E":0
 uv run python scripts/eval_en06.py report       # số và hình của báo cáo này
 ```
 
+Bản tiếp theo: [bao_cao_danh_gia_v2.md](bao_cao_danh_gia_v2.md) (S7-D08, 03/12/2026).
+
 Chi tiết: [`reports/en06_eval.md`](../../reports/en06_eval.md) (S6-D04),
 [`reports/en06_weights.md`](../../reports/en06_weights.md) (S6-D05). Việc tiếp theo (S7-D08): thêm F1
 gắn kỹ năng, độ trễ, chi phí LLM.
