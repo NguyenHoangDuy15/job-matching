@@ -75,7 +75,28 @@ export const WEIGHTS_BY_VERSION: Record<string, Record<ComponentKey, number>> = 
   "ranker-v1.0": { K: 0.25, M: 0.35, E: 0.3, X: 0.1 },
   "ranker-v1.1": { K: 0.25, M: 0.35, E: 0.3, X: 0.1 },
   "ranker-v1.2": BASE_WEIGHTS,
+  "ranker-v1.3": BASE_WEIGHTS,
 };
+
+/** Sàn kỹ năng (ranker-v1.3, config/ranker_config.yaml `skill_floor`): M < minM → H trừ `penalty` điểm. */
+export const SKILL_FLOOR = { minM: 0.2, penalty: 10 };
+
+/** Số điểm bị trừ vì sàn kỹ năng = điểm theo công thức − điểm API trả (0 nếu không bị trừ). Tính từ chính
+ * kết quả nên đúng cả với lượt chấm cũ (v1.2 trở về trước không trừ → 0). */
+export function skillFloorPenalty(
+  score: number,
+  components: Components,
+  weights: Partial<Record<ComponentKey, number>>,
+): number {
+  const m = components.M;
+  if (m == null || m >= SKILL_FLOOR.minM) return 0;
+  const formula = (Object.keys(weights) as ComponentKey[]).reduce(
+    (acc, k) => acc + (weights[k] ?? 0) * (components[k] ?? 0),
+    0,
+  );
+  const diff = Math.round(formula * 1000) / 10 - score;
+  return diff >= 0.5 ? Math.round(diff * 10) / 10 : 0;
+}
 
 export function weightsOfVersion(engineVersion?: string | null): Record<ComponentKey, number> {
   const key = Object.keys(WEIGHTS_BY_VERSION).find((v) => engineVersion?.includes(v));

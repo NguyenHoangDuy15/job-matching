@@ -1,5 +1,6 @@
 """S4-D03: M (bắt buộc ×2, ưu tiên ×1), X, gộp H và chia lại trọng số khi thiếu thành phần."""
 
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -219,12 +220,32 @@ def test_weights_sum_to_one(cfg):
     assert sum(cfg.weights.values()) == pytest.approx(1.0)
 
 
-def test_config_weights_v12():
-    """S6-D05: trọng số chọn bằng grid search trên nửa dev EN-06 (reports/en06_weights.md)."""
+def test_config_weights_v13():
+    """S6-D05: trọng số chọn bằng grid search trên nửa dev EN-06 (reports/en06_weights.md);
+    v1.3 (S8) giữ trọng số, thêm sàn kỹ năng."""
     real = load_ranker_config()
-    assert real.version == "ranker-v1.2"
+    assert real.version == "ranker-v1.3"
+    assert (real.m_floor, real.m_penalty) == (0.2, 10.0)
     assert real.weights == {"K": 0.25, "M": 0.0, "E": 0.65, "X": 0.10}
     assert sum(real.weights.values()) == pytest.approx(1.0)
+
+
+def test_skill_floor_penalty():
+    """v1.3: M xác định và < 0,2 → H trừ 10 điểm; M = None (JD không có kỹ năng) không bị trừ."""
+    real = load_ranker_config()
+    base = {"K": 0.99, "E": 0.99, "X": 1.0}
+    ok = combine({**base, "M": 0.2}, real)
+    low = combine({**base, "M": 0.08}, real)
+    none = combine({**base, "M": None}, real)
+    assert ok.penalty == 0 and none.penalty == 0 and ok.h == none.h
+    assert low.penalty == 10 and low.h == pytest.approx(ok.h - 10, abs=0.05)
+    assert combine({"K": 0.0, "M": 0.0, "E": 0.0, "X": 0.05}, real).h == 0.0  # không âm
+
+
+def test_skill_floor_off_is_v12():
+    real = load_ranker_config()
+    off = replace(real, m_penalty=0.0)
+    assert combine({"K": 0.9, "M": 0.0, "E": 0.9, "X": 1.0}, off).penalty == 0
 
 
 def test_zero_weight_component_shown_but_not_scored():

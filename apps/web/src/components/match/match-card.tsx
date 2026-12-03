@@ -18,6 +18,8 @@ import {
   formulaText,
   matchedLabel,
   numberVi,
+  SKILL_FLOOR,
+  skillFloorPenalty,
   type MatchResult,
   type SkillMatched,
 } from "@/lib/match";
@@ -219,6 +221,7 @@ export function ScoreBox({
 
   const weights = displayWeights(r);
   const dropped = COMPONENT_KEYS.filter((k) => r.components[k] == null);
+  const penalty = skillFloorPenalty(r.score, r.components, weights);
 
   return (
     <div
@@ -257,6 +260,12 @@ export function ScoreBox({
                 <br />
                 Không xác định được {dropped.map((k) => `${k} (${COMPONENT_INFO[k].label.toLowerCase()})`).join(", ")} nên bỏ
                 phần này và chia lại trọng số của các phần còn lại (tổng vẫn bằng 1).
+              </>
+            )}
+            {penalty > 0 && (
+              <>
+                <br />
+                Trừ {numberVi(penalty, 0)} điểm vì CV khớp rất ít kỹ năng tin yêu cầu (M dưới {numberVi(SKILL_FLOOR.minM, 2)}).
               </>
             )}
           </p>

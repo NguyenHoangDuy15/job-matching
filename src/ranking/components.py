@@ -13,6 +13,7 @@ X = min(1, năm kinh nghiệm CV / năm yêu cầu); năm yêu cầu = max(số 
 bậc của tin trong cấu hình: lead 6, manager 8). None khi không có cả hai, hoặc CV không tính được
 số năm.
 H = 100 × Σ wᵢ·điểmᵢ / Σ wᵢ chỉ trên thành phần xác định: trọng số còn lại chia lại cho đủ 1.
+Sàn kỹ năng (ranker-v1.3): M xác định và < skill_floor.min_m → H trừ skill_floor.penalty điểm.
 """
 
 from __future__ import annotations
@@ -37,6 +38,9 @@ class RankerConfig:
     evidence: dict[str, float]
     tree: dict[str, float]
     seniority_min_years: dict[str, float] = field(default_factory=dict)
+    # Sàn kỹ năng (v1.3): M < m_floor → H trừ m_penalty điểm. 0 = tắt (v1.2 trở về trước).
+    m_floor: float = 0.0
+    m_penalty: float = 0.0
 
 
 @lru_cache(maxsize=4)
@@ -53,6 +57,8 @@ def load_ranker_config(path: str | Path = RANKER_CONFIG) -> RankerConfig:
             k: float(v)
             for k, v in (data.get("experience") or {}).get("seniority_min_years", {}).items()
         },
+        m_floor=float((data.get("skill_floor") or {}).get("min_m", 0.0)),
+        m_penalty=float((data.get("skill_floor") or {}).get("penalty", 0.0)),
     )
 
 
@@ -185,6 +191,7 @@ class Combined:
     components: dict[str, float | None]
     weights_used: dict[str, float]  # trọng số sau khi chia lại (tổng = 1)
     missing: list[str]  # thành phần không xác định, vd ["X"]
+    penalty: float = 0.0  # điểm bị trừ vì sàn kỹ năng (M < m_floor), đã tính trong h
 
 
 def combine(components: Mapping[str, float | None], cfg: RankerConfig | None = None) -> Combined:
@@ -205,4 +212,16 @@ def combine(components: Mapping[str, float | None], cfg: RankerConfig | None = N
         return Combined(round(h + 1e-9, 1), comps, used, missing)
     used = {k: cfg.weights[k] / wsum for k in avail}
     h = 100 * sum(used[k] * min(1.0, max(0.0, v)) for k, v in avail.items())
-    return Combined(round(h + 1e-9, 1), comps, used, missing)
+    pen = skill_floor_penalty(comps.get("M"), cfg)
+    return Combined(round(max(0.0, h - pen) + 1e-9, 1), comps, used, missing, pen)
+
+
+def skill_floor_penalty(m: float | None, cfg: RankerConfig) -> float:
+    """Sàn kỹ năng (ranker-v1.3, trước UAT): tin mà CV khớp rất ít kỹ năng bắt buộc / ưu tiên bị
+    trừ điểm. Với M trọng số 0, K và E dạng phân vị bão hòa ≈ 0,99 ở nhóm đầu nên một tin khác nghề
+    (CV Mobile ↔ "Fullstack Developer", M 0,08) có thể vào Top 3. Trừ điểm thay vì cộng trọng số M:
+    trên nhãn EN-06, M 0,15 làm nDCG@10 test tụt 0,831 → 0,761, còn sàn này giữ 0,838.
+    JD không có kỹ năng (M = None) không bị trừ."""
+    if m is None or cfg.m_penalty <= 0 or m >= cfg.m_floor:
+        return 0.0
+    return cfg.m_penalty

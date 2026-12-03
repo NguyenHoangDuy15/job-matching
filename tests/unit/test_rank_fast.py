@@ -142,6 +142,18 @@ def test_fast_rank_equals_full_scoring(snap, seed, keep):
     assert (out.allowed, out.candidates) == (ref.allowed, ref.candidates)
 
 
+@pytest.mark.parametrize("floor", [(0.0, 0.0), (0.2, 10.0), (0.5, 30.0), (0.9, 100.0)])
+@pytest.mark.parametrize("seed", range(6))
+def test_fast_rank_with_skill_floor_equals_full_scoring(snap, seed, floor):
+    """v1.3: sàn kỹ năng chỉ trừ điểm sau khi tính M → rank() chấm tiếp tới khi Top `keep` chắc
+    chắn; phải ra đúng như tính đầy đủ mọi ứng viên, kể cả khi sàn rất gắt."""
+    cfg = replace(load_ranker_config(), m_floor=floor[0], m_penalty=floor[1])
+    cv = _cv(seed)
+    for keep in (10, 30):
+        out = rank(snap, cv, MatchFilters(), TODAY, TAX, cfg, keep=keep)
+        assert _key(out) == _key(_reference(snap, cv, MatchFilters(), cfg, keep))
+
+
 def test_fallback_when_only_m_is_available(snap):
     """CV không từ khóa, không vector, tin không ghi số năm → chỉ còn M: vẫn xếp như cũ."""
     cfg = load_ranker_config()

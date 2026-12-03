@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import hashlib
+import heapq
 import threading
 from collections import OrderedDict
 from collections.abc import Iterable
@@ -139,6 +140,8 @@ def explain(
     e = combined.components.get("E")
     if e is not None:
         parts.append(f"nội dung CV gần với tin này hơn {e * 100:.0f}% tin đang mở")
+    if combined.penalty:
+        parts.append(f"trừ {combined.penalty:g} điểm vì CV khớp rất ít kỹ năng của tin")
     return " · ".join(parts)
 
 
@@ -270,10 +273,21 @@ def rank(
             if h is not None:
                 pre.append((h, e or 0.0, job_id))
         pre.sort(key=lambda t: (-t[0], -t[1], t[2]))
-        for _, _, job_id in pre[:keep]:
+        # H trước khi tính M là cận trên của H cuối (sàn kỹ năng chỉ trừ điểm): chấm đủ theo thứ
+        # tự đó tới khi `keep` tin tốt nhất đã chắc chắn hơn mọi tin chưa chấm → đúng Top `keep`
+        # như khi tính M cho mọi ứng viên. Sàn tắt (v1.2) thì dừng ngay sau `keep` tin như cũ.
+        best: list[float] = []  # heap nhỏ nhất: `keep` điểm cuối cao nhất đã có
+        for h_pre, _, job_id in pre:
+            if len(best) >= keep and best[0] > h_pre:
+                break
             hit = score_job(snapshot.jobs[job_id], cv, *ke(job_id), tax, cfg)
-            if hit is not None:
-                scored.append(hit)
+            if hit is None:
+                continue
+            scored.append(hit)
+            if len(best) < keep:
+                heapq.heappush(best, hit.score)
+            elif hit.score > best[0]:
+                heapq.heapreplace(best, hit.score)
     scored.sort(key=lambda s: (-s.score, -(s.combined.components.get("E") or 0.0), s.job.id))
     return RankOutput(scored[:keep], len(allowed), len(candidates), snapshot.corpus_size, notes)
 
