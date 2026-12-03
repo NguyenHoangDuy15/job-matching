@@ -185,7 +185,7 @@ class FileStore:
         self.data[f"{key.hex()}:{model}"] = items
         self.path.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    def usage(self, model, tokens_in, tokens_out, cost, hit):
+    def usage(self, model, tokens_in, tokens_out, cost, hit, latency_ms=None):
         self.rows.append((model, tokens_in, tokens_out, cost, hit))
 
 
