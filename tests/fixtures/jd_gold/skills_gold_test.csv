@@ -901,7 +901,6 @@ p_1430,leadership,required
 p_1829,fintech,preferred
 p_1829,rdbms,required
 p_1979,networking,preferred
-p_2289,api,required
 p_2289,attention_to_detail,required
 p_2385,rdbms,required
 p_2473,rdbms,required
@@ -934,3 +933,25 @@ p_438,rdbms,required
 p_441,networking,required
 p_443,rdbms,required
 p_817,http,required
+p_2765,Data Pipelines,required
+p_2741,Mobile Security,required
+p_2741,Performance Engineering,required
+p_2741,AI Coding Tools,required
+p_2385,Đọc hiểu tài liệu kỹ thuật,required
+p_1296,System Engineering,required
+p_1296,Infrastructure,required
+p_1296,Platform Engineering,required
+p_1296,Xử lý sự cố,required
+p_436,Ranking,required
+p_1239,IAA,required
+p_1239,Ad Mediation,required
+p_419,ALM,required
+p_439,Làm việc độc lập,required
+p_1201,Ranking,required
+p_1201,Classification,required
+p_1201,Multimodal Learning,required
+p_1201,Multi-label Classification,preferred
+p_1201,AI Coding Tools,preferred
+p_424,Hallucination Detection,required
+p_424,Bias & Fairness,required
+p_424,Programming,preferred

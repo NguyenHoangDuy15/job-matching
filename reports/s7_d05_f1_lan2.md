@@ -2,8 +2,9 @@
 
 Đo 02/12/2026 · US-10 (#401) · Issue #580 · Lệnh: `uv run python scripts/eval_extraction_v2.py score`
 
-**Kết quả: F1 gộp 100 JD = 0,839 (AC ≥ 0,80: đạt).** Trên 50 JD mới giữ kín (không dùng để sửa
-từ điển): **0,831**. Từ điển sửa xong ở bản `dict-eb598164`.
+**Kết quả (nhãn đã có người kiểm, 03/12): F1 gộp 100 JD = 0,832 (AC ≥ 0,80: đạt).** Trên 50 JD
+mới giữ kín (không dùng để sửa từ điển): **0,821**. Từ điển sửa xong ở bản `dict-eb598164`.
+(Bản 02/12, trước khi anh Duy kiểm tay: gộp 0,839, test 0,831.)
 
 ## 1. Cách đo, và vì sao chia 2 tập
 
@@ -12,7 +13,7 @@ Sửa alias dựa vào đúng các JD dùng để đo thì F1 tăng nhưng khôn
 | Tập | JD | Dùng để | Nhãn |
 |---|---|---|---|
 | **Dev** | 50 JD cũ của lần 1 (S2-D07, `data/eval/jd_gold.jsonl`) | tìm lỗi, sửa từ điển | `tests/fixtures/jd_gold/skills_gold.csv` (597 thẻ) |
-| **Test giữ kín** | 50 tin đang mở trên production, chia theo nhóm nghề (Product/BA/Khác 14, DevOps 7, Backend 7, QA 6, Data & AI 6, Fullstack 4, Mobile 3, Frontend 3), nguồn TopCV 20 / ITviec 18 / VietnamWorks 12 | chỉ để đo | `tests/fixtures/jd_gold/skills_gold_test.csv` (935 dòng → 892 thẻ) |
+| **Test giữ kín** | 50 tin đang mở trên production, chia theo nhóm nghề (Product/BA/Khác 14, DevOps 7, Backend 7, QA 6, Data & AI 6, Fullstack 4, Mobile 3, Frontend 3), nguồn TopCV 20 / ITviec 18 / VietnamWorks 12 | chỉ để đo | `tests/fixtures/jd_gold/skills_gold_test.csv` (956 dòng → 912 thẻ sau kiểm tay) |
 
 - Nhãn tập test ghi bằng **tên** kỹ năng (không phải mã), theo đúng quy ước lần 1: chỉ mục Yêu cầu /
   Ưu tiên; công nghệ, công cụ, phương pháp, nghiệp vụ, chứng chỉ, ngoại ngữ, kỹ năng mềm có tên rõ;
@@ -26,25 +27,29 @@ Sửa alias dựa vào đúng các JD dùng để đo thì F1 tăng nhưng khôn
 thận", "tư duy phân tích", "HTTP methods", "Database (SQL)") → bổ sung vào nhãn; 42 thẻ giữ là thẻ
 sai (ví dụ "networking (connecting with people)", "Quản trị mạng" là tên ngành học). Lần 1 cũng
 dựng nhãn từ thẻ máy có người duyệt. Nếu KHÔNG đối chiếu, tập test trước khi sửa là F1 0,788.
-**Anh Duy kiểm 15 JD (289 nhãn)** bằng `data/eval/f1_lan2/kiem_tay_15jd.md` → độ đồng thuận sẽ ghi
-vào đây.
+**Anh Duy kiểm 15 JD (289 nhãn, 30% tập test), 03/12:** xóa 3, thêm 22 (chủ yếu khái niệm chi
+tiết: Ranking, Classification, System Engineering, Platform Engineering, Hallucination Detection,
+Ad Mediation…). Độ đồng thuận nhãn Claude so với bản đã kiểm: **P 0,99 · R 0,929 · F1 0,958** —
+nhãn Claude gần như không sai, bỏ sót ~7%. Áp vào nhãn chuẩn: thêm 22, xóa "api" (p_2289, trùng
+RESTful API). **Giữ** Objective-C, Swift của p_2741: hai tên này có trong dòng thẻ kỹ năng cuối mục
+Yêu cầu của tin ITviec ("iOS, Android, Algorithms, English, Objective C, Swift…"), và quy ước gán
+nhãn tính dòng thẻ này ở mọi tin ITviec. Nhãn chuẩn tập test: 935 → 956 dòng.
 
 ## 2. Kết quả
 
-| Tập · chỉ kỹ năng | P trước | R trước | **F1 trước** | P sau | R sau | **F1 sau** |
+| Tập · chỉ kỹ năng (nhãn đã kiểm) | P trước | R trước | **F1 trước** | P sau | R sau | **F1 sau** |
 |---|---|---|---|---|---|---|
 | Dev (50 JD cũ) | 0,995 | 0,673 | 0,803 | 0,993 | 0,742 | **0,849** |
-| Test giữ kín (50 JD mới) | 0,940 | 0,733 | 0,824 | 0,938 | 0,747 | **0,831** |
-| **Gộp 100 JD** | 0,960 | 0,709 | 0,816 | 0,959 | 0,745 | **0,839** |
-| Gộp, kỹ năng + đúng mức | | | 0,803 | | | 0,826 |
+| Test giữ kín (50 JD mới) | 0,940 | 0,717 | 0,813 | 0,938 | 0,730 | **0,821** |
+| **Gộp 100 JD** | 0,960 | 0,700 | 0,810 | 0,959 | 0,735 | **0,832** |
 
-- Tập dev tăng 0,046, tập test giữ kín chỉ tăng 0,007: alias sửa từ lỗi của 50 JD cũ chỉ khái quát
-  được một phần sang tin mới. Con số trung thực cho chất lượng là **0,831**.
+- Tập dev tăng 0,046, tập test giữ kín tăng 0,008: alias sửa từ lỗi của 50 JD cũ chỉ khái quát
+  được một phần sang tin mới. Con số trung thực cho chất lượng là **0,821**.
 - Precision giữ nguyên (dev 0,993; test 0,938).
 
-Tập test theo nhóm nghề (F1 sau): Backend 0,951 · Frontend 0,883 · Fullstack 0,834 · QA 0,816 ·
-DevOps 0,812 · Mobile 0,783 · Product/BA/Khác 0,782 · Data & AI 0,772. Theo nguồn: ITviec 0,875 ·
-TopCV 0,823 · VietnamWorks 0,770.
+Tập test theo nhóm nghề (F1 sau, nhãn đã kiểm): Backend 0,944 · Frontend 0,883 · Fullstack 0,830 ·
+QA 0,805 · DevOps 0,788 · Product/BA/Khác 0,779 · Mobile 0,757 · Data & AI 0,755. Theo nguồn:
+ITviec 0,874 · TopCV 0,807 · VietnamWorks 0,757 (`reports/eval_extraction_s7d05_sau_kt.json`).
 
 ## 3. Đã sửa gì trong từ điển (`config/skills.yaml`)
 
@@ -95,4 +100,3 @@ sai: "mong muốn phát triển trong lĩnh vực kinh doanh B2B", "tốt nghi�
 - Bỏ sót lớn nhất ở tập test (để task sau, KHÔNG sửa theo tập test): nghiệp vụ ngân hàng / tài chính
   ghi "Banking", "Finance" (12), công cụ AI (Claude, ChatGPT, Gemini, Cursor, Claude Code, AI Agents),
   các khái niệm ML (Embeddings, Feature Engineering, Model Evaluation).
-- Nhãn tập test do Claude gán: chờ anh Duy kiểm 15 JD.
