@@ -237,8 +237,13 @@ class LocalStore:
         self._seen: set[tuple[str, str]] = set()
         self.quality = QualityCounter()
 
-    def start_run(self, source_name: str, source_id: int | None, run_type: str) -> int | None:
-        return None
+    def is_source_enabled(self, code: str) -> bool:
+        return True
+
+    def start_run(
+        self, source_name: str, source_id: int | None, run_type: str, *, run_id: int | None = None
+    ) -> int | None:
+        return run_id
 
     def save(self, posting: JobPostingRaw, key: str, run_id: int | None) -> SaveResult:
         row = build_job_row(posting, self.index, self.fx_rates, posting.fetched_at.date())
@@ -358,19 +363,58 @@ class PgStore:
             raise ValueError(f"ops.sources không có nguồn '{code}'")
         return row[0]
 
+    def is_source_enabled(self, code: str) -> bool:
+        """Nguồn sự thật cho cờ bật/tắt nằm trên ops.sources.is_enabled (S7-T02)."""
+        row = self.conn.execute(
+            "select is_enabled from ops.sources where code = %s", (code,)
+        ).fetchone()
+        self.conn.commit()
+        return bool(row and row[0])
+
     # ---- ops.crawl_runs ----------------------------------------------------
-    def start_run(self, source_name: str, source_id: int | None, run_type: str) -> int:
+    def start_run(
+        self,
+        source_name: str,
+        source_id: int | None,
+        run_type: str,
+        *,
+        run_id: int | None = None,
+    ) -> int:
         self._source_id = source_id or self.source_id(source_name)
         with self.conn.transaction():
-            run_id = self.conn.execute(
-                "insert into ops.crawl_runs (source_id, run_type) values (%s, %s) returning id",
-                (self._source_id, run_type),
-            ).fetchone()[0]
+            adopted: int | None = None
+            if run_id is not None:
+                row = self.conn.execute(
+                    """update ops.crawl_runs
+                          set status = 'running', started_at = now(), run_type = %s
+                        where id = %s and source_id = %s
+                    returning id""",
+                    (run_type, run_id, self._source_id),
+                ).fetchone()
+                if row is not None:
+                    adopted = int(row[0])
+            if adopted is None:
+                adopted = int(
+                    self.conn.execute(
+                        "insert into ops.crawl_runs (source_id, run_type) values (%s, %s) "
+                        "returning id",
+                        (self._source_id, run_type),
+                    ).fetchone()[0]
+                )
             self.conn.execute(
                 "update ops.sources set robots_checked_at = current_date where id = %s",
                 (self._source_id,),
             )
-        return run_id
+        return adopted
+
+    def fail_run(self, run_id: int, error: str) -> None:
+        with self.conn.transaction():
+            self.conn.execute(
+                """update ops.crawl_runs
+                      set finished_at = now(), status = 'failed', error_sample = %s
+                    where id = %s""",
+                ((error or "")[:2000] or None, run_id),
+            )
 
     def finish_run(self, run_id: int, stats: RunStats, status: str, error: str | None) -> None:
         from psycopg.types.json import Jsonb

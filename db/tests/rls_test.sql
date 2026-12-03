@@ -2754,6 +2754,98 @@ begin
 end $$;
 reset role;
 
+-- Test nhóm 22 (S7-T02, migration 0045): quản trị nguồn crawl, toggle & yêu cầu chạy ngay
+-- Admin đọc v_admin_sources, bật/tắt nguồn (không ghi audit khi giá trị không đổi), tạo crawl_run queued
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000d","user_role":"admin","account_status":"active"}';
+insert into results select 'S7-T02 v_admin_sources: admin đọc được danh sách nguồn',
+  (count(*) >= 2)::text, 'true' from api.v_admin_sources;
+
+-- Toggle no-op trên nguồn 2 (đang is_enabled=true) không ghi thêm audit; toggle nguồn không tồn tại → P0002
+select set_config(
+  'test.s7t02_audit_before',
+  (select count(*)::text from app.audit_log where action = 'source_toggled' and entity_id = '2'),
+  false
+);
+select api.admin_toggle_source(2::smallint, true, null);
+insert into results select 'S7-T02 admin_toggle_source: không đổi thì không ghi thêm audit',
+  count(*)::text, current_setting('test.s7t02_audit_before')
+  from app.audit_log where action = 'source_toggled' and entity_id = '2';
+
+do $$
+declare v_state text;
+begin
+  perform api.admin_toggle_source(999::smallint, true, null);
+  insert into results values ('S7-T02 admin_toggle_source: nguồn không tồn tại → P0002', 'ok', 'P0002');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S7-T02 admin_toggle_source: nguồn không tồn tại → P0002', v_state, 'P0002');
+end $$;
+
+-- Nguồn 4 (TopCV) đang tắt → admin_request_crawl bị từ chối 22023
+do $$
+declare v_state text;
+begin
+  perform api.admin_request_crawl(4::smallint);
+  insert into results values ('S7-T02 admin_request_crawl: từ chối nguồn đang tắt', 'ok', '22023');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S7-T02 admin_request_crawl: từ chối nguồn đang tắt', v_state, '22023');
+end $$;
+
+-- Nguồn 2 (ITviec) đang bật → tạo 1 crawl_run mới trạng thái queued + trigger manual + audit
+select set_config('test.s7t02_run', (api.admin_request_crawl(2::smallint) ->> 'run_id'), false);
+insert into results select 'S7-T02 admin_request_crawl: tạo crawl_run queued/manual + audit',
+  r.status::text || '|' || r.trigger || '|' || (r.requested_by = '00000000-0000-0000-0000-00000000000d'::uuid)::text
+  || '|' || (select exists (
+               select 1 from app.audit_log
+                where action = 'source_run_requested'
+                  and entity_id = '2'
+                  and (detail ->> 'run_id') = current_setting('test.s7t02_run')
+             ))::text,
+  'queued|manual|true|true'
+  from ops.crawl_runs r where r.id = current_setting('test.s7t02_run')::bigint;
+
+-- Gọi lại ngay lần 2 cho nguồn 2 → bị chặn trùng 23505 (đang queued / cooldown 10 phút)
+do $$
+declare v_state text;
+begin
+  perform api.admin_request_crawl(2::smallint);
+  insert into results values ('S7-T02 admin_request_crawl: chặn bấm trùng khi đang chạy/cooldown', 'ok', '23505');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S7-T02 admin_request_crawl: chặn bấm trùng khi đang chạy/cooldown', v_state, '23505');
+end $$;
+
+-- Đánh dấu failed khi dispatch lỗi → chuyển status = failed, ghi error_sample
+select api.admin_fail_queued_crawl(current_setting('test.s7t02_run')::bigint, 'github_502');
+insert into results select 'S7-T02 admin_fail_queued_crawl: chuyển queued sang failed',
+  status::text || '|' || coalesce(error_sample, ''), 'failed|github_502'
+  from ops.crawl_runs where id = current_setting('test.s7t02_run')::bigint;
+reset role;
+
+-- Seeker & HR thấy 0 dòng ở v_admin_sources và bị chặn 42501 khi gọi admin_request_crawl
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+do $$
+declare
+  v_cnt   integer;
+  v_state text;
+begin
+  select count(*) into v_cnt from api.v_admin_sources;
+  begin
+    perform api.admin_request_crawl(2::smallint);
+    v_state := 'ok';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+  end;
+  insert into results values ('S7-T02 HR không đọc v_admin_sources và bị chặn admin_request_crawl',
+                              v_cnt::text || '|' || v_state, '0|42501');
+end $$;
+reset role;
+
+delete from ops.crawl_runs where id = current_setting('test.s7t02_run')::bigint;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 

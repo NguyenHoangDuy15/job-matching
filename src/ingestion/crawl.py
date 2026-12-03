@@ -127,6 +127,7 @@ def crawl_source(
     max_jobs: int,
     max_pages: int,
     run_type: str = "manual",
+    run_id: int | None = None,
     fetcher: PoliteFetcher | None = None,
     html_root: Path | None = None,
     recheck_limit: int = 20,
@@ -135,7 +136,11 @@ def crawl_source(
         cfg.base_url, allowed=cfg.allowed, rate_limit_s=cfg.rate_limit_s
     )
     stats = RunStats()
-    run_id = store.start_run(cfg.name, cfg.source_id, run_type)
+    run_id = (
+        store.start_run(cfg.name, cfg.source_id, run_type, run_id=run_id)
+        if run_id is not None
+        else store.start_run(cfg.name, cfg.source_id, run_type)
+    )
     status, error = "success", None
     try:
         links, full_sweep = discover(cfg, fetcher, max_jobs, max_pages, stats)
@@ -333,6 +338,12 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--dry-run", action="store_true", help="không ghi DB, ghi data/raw/crawl")
     p_run.add_argument("--run-type", default="manual", choices=["manual", "daily", "backfill"])
     p_run.add_argument(
+        "--run-id",
+        type=int,
+        default=None,
+        help="ID ops.crawl_runs đã tạo trước ở trạng thái queued (S7-T02)",
+    )
+    p_run.add_argument(
         "--skip-fx", action="store_true", help="không cập nhật tỷ giá trước khi crawl"
     )
     p_run.add_argument(
@@ -382,6 +393,13 @@ def main(argv: list[str] | None = None) -> int:
         for name in names:
             cfg = sources[name]
             _log(f"== {name} ({cfg.base_url}) ==")
+            target_run_id = args.run_id if len(names) == 1 else None
+            if hasattr(store, "is_source_enabled") and not store.is_source_enabled(name):
+                _log(f"  bỏ qua {name}: nguồn đang tắt trên ops.sources.")
+                if target_run_id is not None and hasattr(store, "fail_run"):
+                    store.fail_run(target_run_id, "source_disabled")
+                    exit_code = 1
+                continue
             try:
                 _, status = crawl_source(
                     cfg,
@@ -389,6 +407,7 @@ def main(argv: list[str] | None = None) -> int:
                     max_jobs=args.max_jobs,
                     max_pages=args.max_pages or cfg.max_pages,
                     run_type=args.run_type,
+                    run_id=target_run_id,
                     recheck_limit=args.recheck_limit,
                 )
             except NotAllowed as exc:
