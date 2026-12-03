@@ -130,6 +130,7 @@ def test_first_call_llm_then_memory_then_db_cache(setup):
     r3 = post(c).json()
     assert r3["source"] == "cache" and r3["cache"] == "db" and len(gem.prompts) == 1
     assert len(supa.rpcs) == 2 and [u[4] for u in db.usage_rows] == [False, True]
+    assert all(isinstance(ms, int) and ms >= 0 for ms in db.latencies)  # EN-05: latency_ms (0048)
 
 
 def test_memory_cache_is_per_user(setup):

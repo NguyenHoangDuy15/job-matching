@@ -15,6 +15,7 @@ from skillkit.llm.gateway import (
     MemoryStore,
     Profile,
     Tier3,
+    UsageWriter,
     build_prompt,
     load_llm_config,
     response_schema,
@@ -209,3 +210,49 @@ def test_from_env_without_key_is_none(monkeypatch):
 
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     assert from_env(TAX) is None
+
+
+# ---- EN-05: latency_ms (migration 0048) ------------------------------------------------------
+def test_latency_recorded_for_call_and_cache_hit():
+    fake, store = FakeGemini(), MemoryStore()
+    _tier3(fake, store=store).extract("j", ODD_JD, [])
+    _tier3(fake, store=store).extract("j2", ODD_JD, [])
+    assert [r[-1] for r in store.rows] == [False, True]
+    assert all(isinstance(ms, int) and ms >= 0 for ms in store.latencies)
+
+
+class _UndefinedColumn(Exception):
+    pass
+
+
+_UndefinedColumn.__name__ = "UndefinedColumn"
+
+
+class _FakeDb(UsageWriter):
+    """_run như PgStore / ExplainDB: lỗi cột latency_ms → False (UsageWriter ghi lại kiểu cũ)."""
+
+    def __init__(self, has_column: bool):
+        self.has_column, self.sql = has_column, []
+
+    def _run(self, sql, params, fetch=False):
+        try:
+            if "latency_ms" in sql and not self.has_column:
+                raise _UndefinedColumn('column "latency_ms" of relation "llm_usage" does not exist')
+            self.sql.append((sql, params))
+        except Exception as e:  # noqa: BLE001
+            if self._missing_latency(e):
+                return False
+        return None
+
+
+def test_usage_writer_with_and_without_latency_column():
+    new = _FakeDb(has_column=True)
+    new._write_usage("explain", "m", 10, 2, 0.1, False, 850)
+    assert "latency_ms" in new.sql[0][0] and new.sql[0][1][-1] == 850
+
+    old = _FakeDb(has_column=False)  # DB chưa chạy 0048: không mất dòng chi phí
+    old._write_usage("explain", "m", 10, 2, 0.1, False, 850)
+    old._write_usage("explain", "m", 5, 1, 0.05, True, 3)
+    assert len(old.sql) == 2 and all("latency_ms" not in q for q, _ in old.sql)
+    assert old.sql[0][1] == ("explain", "m", 10, 2, 0.1, False)
+    assert old._latency_col is False and _FakeDb._latency_col is True  # chỉ instance đó

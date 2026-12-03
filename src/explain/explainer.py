@@ -215,7 +215,7 @@ class Explainer:
                     continue
                 res = self.guard.check(hit, table, audience)
                 if res.ok:  # cache chỉ chứa câu đạt; kiểm lại phòng khi đổi Guard
-                    self.store.usage(model, 0, 0, 0.0, True)
+                    self.store.usage(model, 0, 0, 0.0, True, round((self.clock() - t0) * 1000))
                     return self._done(hit, res, "cache", t0, model=model, **meta)
             if not (allow_llm() if callable(allow_llm) else allow_llm):
                 models, reason = [], "busy"
@@ -235,6 +235,7 @@ class Explainer:
                     audience,
                 )
                 gen = self.llm_cfg.generation.get(model) or {}
+                t_call = self.clock()
                 try:
                     out, u = self.client.generate_json(
                         model, prompt, response_schema(table), gen, left
@@ -253,6 +254,7 @@ class Explainer:
                         u["output"],
                         self.llm_cfg.cost(model, u["input"], u["output"]),
                         False,
+                        round((self.clock() - t_call) * 1000),
                     )
                 out = polish(out, table)
                 res = self.guard.check(out, table, audience)

@@ -17,11 +17,13 @@ import json
 import logging
 import threading
 
+from skillkit.llm.gateway import UsageWriter
+
 log = logging.getLogger("explain.store")
 PURPOSE = "explain"
 
 
-class ExplainDB:
+class ExplainDB(UsageWriter):
     def __init__(self, conninfo: str, connect_timeout: int = 5):
         self._conninfo = conninfo
         self._timeout = connect_timeout
@@ -46,6 +48,8 @@ class ExplainDB:
                 cur = self._c().execute(sql, params)
                 return cur.fetchone() if fetch else None
             except Exception as e:  # noqa: BLE001 — cache lỗi không chặn giải thích
+                if self._missing_latency(e):
+                    return False  # DB chưa chạy 0048: UsageWriter ghi lại không kèm cột
                 log.warning("app.explanations lỗi: %s", type(e).__name__)
                 with contextlib.suppress(Exception):
                     if self._conn is not None:
@@ -78,12 +82,9 @@ class ExplainDB:
              Jsonb(json.loads(json.dumps(payload)))),
         )  # fmt: skip
 
-    def usage(self, model: str, tokens_in: int, tokens_out: int, cost: float, hit: bool) -> None:
-        self._run(
-            "insert into ops.llm_usage (purpose, model, input_tokens, output_tokens, cost_usd, "
-            "cache_hit) values (%s, %s, %s, %s, %s, %s)",
-            (PURPOSE, model, tokens_in, tokens_out, cost, hit),
-        )
+    def usage(self, model: str, tokens_in: int, tokens_out: int, cost: float, hit: bool,
+              latency_ms: int | None = None) -> None:  # fmt: skip
+        self._write_usage(PURPOSE, model, tokens_in, tokens_out, cost, hit, latency_ms)
 
 
 class RequestStore:
@@ -101,8 +102,8 @@ class RequestStore:
         self.db.put(self.cv_hash, self.jd_hash, model, self.audience, key, self.prompt_version,
                     items)  # fmt: skip
 
-    def usage(self, model, tokens_in, tokens_out, cost, hit) -> None:
-        self.db.usage(model, tokens_in, tokens_out, cost, hit)
+    def usage(self, model, tokens_in, tokens_out, cost, hit, latency_ms=None) -> None:
+        self.db.usage(model, tokens_in, tokens_out, cost, hit, latency_ms)
 
 
 class MemoryExplainDB:
@@ -111,6 +112,7 @@ class MemoryExplainDB:
     def __init__(self) -> None:
         self.rows: dict[tuple, dict] = {}
         self.usage_rows: list[tuple] = []
+        self.latencies: list[int | None] = []
 
     def warm(self) -> None:
         pass
@@ -121,5 +123,6 @@ class MemoryExplainDB:
     def put(self, cv_hash, jd_hash, model, audience, table_hash, prompt_version, payload):
         self.rows.setdefault((cv_hash, jd_hash, model, audience, table_hash), payload)
 
-    def usage(self, model, tokens_in, tokens_out, cost, hit):
+    def usage(self, model, tokens_in, tokens_out, cost, hit, latency_ms=None):
         self.usage_rows.append((model, tokens_in, tokens_out, cost, hit))
+        self.latencies.append(latency_ms)

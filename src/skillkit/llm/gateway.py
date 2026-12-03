@@ -143,8 +143,41 @@ class LlmStore(Protocol):
     def get(self, key: bytes, model: str) -> list | dict | None: ...
     def put(self, key: bytes, model: str, items: list | dict) -> None: ...
     def usage(
-        self, model: str, tokens_in: int, tokens_out: int, cost: float, hit: bool
+        self,
+        model: str,
+        tokens_in: int,
+        tokens_out: int,
+        cost: float,
+        hit: bool,
+        latency_ms: int | None = None,
     ) -> None: ...
+
+
+_USAGE_COLS = "purpose, model, input_tokens, output_tokens, cost_usd, cache_hit"
+
+
+class UsageWriter:
+    """Ghi một dòng ops.llm_usage kèm latency_ms (migration 0048). DB chưa chạy 0048 thì lần đầu
+    gặp UndefinedColumn sẽ nhớ lại và ghi như cũ (không mất dòng chi phí khi deploy lệch).
+    Lớp dùng cần `_run(sql, params)` trả False khi lỗi là UndefinedColumn latency_ms."""
+
+    _latency_col = True
+
+    def _write_usage(self, purpose, model, tokens_in, tokens_out, cost, hit, latency_ms):
+        base = (purpose, model, tokens_in, tokens_out, cost, hit)
+        if self._latency_col:
+            ok = self._run(f"insert into ops.llm_usage ({_USAGE_COLS}, latency_ms) "
+                           "values (%s, %s, %s, %s, %s, %s, %s)", (*base, latency_ms))  # fmt: skip
+            if ok is not False:
+                return
+        self._run(f"insert into ops.llm_usage ({_USAGE_COLS}) values (%s, %s, %s, %s, %s, %s)",
+                  base)  # fmt: skip
+
+    def _missing_latency(self, e: Exception) -> bool:
+        if type(e).__name__ == "UndefinedColumn" and "latency_ms" in str(e):
+            self._latency_col = False
+            return True
+        return False
 
 
 class MemoryStore:
@@ -153,6 +186,7 @@ class MemoryStore:
     def __init__(self) -> None:
         self.cache: dict[tuple[bytes, str], list] = {}
         self.rows: list[tuple] = []
+        self.latencies: list[int | None] = []
 
     def get(self, key, model):
         return self.cache.get((key, model))
@@ -160,11 +194,12 @@ class MemoryStore:
     def put(self, key, model, items):
         self.cache[(key, model)] = items
 
-    def usage(self, model, tokens_in, tokens_out, cost, hit):
+    def usage(self, model, tokens_in, tokens_out, cost, hit, latency_ms=None):
         self.rows.append((model, tokens_in, tokens_out, cost, hit))
+        self.latencies.append(latency_ms)
 
 
-class PgStore:
+class PgStore(UsageWriter):
     """ops.llm_cache / ops.llm_usage. API dùng role matcher_ro (migration 0026 cấp đúng 2 bảng
     này); bước crawl dùng kết nối sẵn có. Lỗi DB: ghi log, bỏ qua (không chặn kết quả)."""
 
@@ -194,6 +229,8 @@ class PgStore:
                     cur = c.execute(sql, params)
                     return cur.fetchone() if fetch else None
             except Exception as e:  # noqa: BLE001
+                if self._missing_latency(e):
+                    return False  # DB chưa chạy 0048: UsageWriter ghi lại không kèm cột
                 log.warning("ops.llm_* lỗi: %s", type(e).__name__)
                 if self._own and self._conn is not None:
                     with contextlib.suppress(Exception):
@@ -214,10 +251,8 @@ class PgStore:
                   "values (%s, %s, %s, %s) on conflict do nothing",
                   (key, self.purpose, model, Jsonb(items)))  # fmt: skip
 
-    def usage(self, model, tokens_in, tokens_out, cost, hit):
-        self._run("insert into ops.llm_usage (purpose, model, input_tokens, output_tokens, "
-                  "cost_usd, cache_hit) values (%s, %s, %s, %s, %s, %s)",
-                  (self.purpose, model, tokens_in, tokens_out, cost, hit))  # fmt: skip
+    def usage(self, model, tokens_in, tokens_out, cost, hit, latency_ms=None):
+        self._write_usage(self.purpose, model, tokens_in, tokens_out, cost, hit, latency_ms)
 
 
 # ---- Prompt, schema, hậu kiểm -----------------------------------------------------------------
@@ -327,7 +362,7 @@ class Tier3:
         for model in self.profile.models:
             hit = self.store.get(key, model)
             if hit is not None:
-                self.store.usage(model, 0, 0, 0.0, True)
+                self.store.usage(model, 0, 0, 0.0, True, round((time.perf_counter() - t0) * 1000))
                 return done(hit, model, "cache")
         with self._lock:
             if self.profile.max_calls is not None and self.calls >= self.profile.max_calls:
@@ -342,6 +377,7 @@ class Tier3:
         errors = []
         for model in self.profile.models:
             gen = cfg.generation.get(model) or {}
+            t_call = time.perf_counter()
             try:
                 items, u = self.client.generate(model, prompt, schema, gen, self.profile.timeout_s)
             except LlmError as e:
@@ -350,7 +386,8 @@ class Tier3:
                 continue
             self.store.put(key, model, items)
             self.store.usage(model, u["input"], u["output"],
-                             cfg.cost(model, u["input"], u["output"]), False)  # fmt: skip
+                             cfg.cost(model, u["input"], u["output"]), False,
+                             round((time.perf_counter() - t_call) * 1000))  # fmt: skip
             return done(items, model, "called", tokens=u)
         return [], {"status": "unavailable", "errors": errors,
                     "ms": round((time.perf_counter() - t0) * 1000)}  # fmt: skip
