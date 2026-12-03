@@ -109,6 +109,9 @@ export default async function AdminHomePage() {
           <Link href="/admin/nguoi-dung" className={buttonVariants({ variant: "outline", size: "sm" })}>
             Người dùng
           </Link>
+          <Link href="/admin/nguon" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Nguồn thu thập
+          </Link>
           <Link href="/admin/yeu-cau-hr" className={buttonVariants({ variant: "outline", size: "sm" })}>
             Yêu cầu HR
           </Link>

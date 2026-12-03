@@ -2,7 +2,7 @@
 // Nguồn: api.v_admin_crawl_runs (migration 0018) = ops.crawl_runs + ops.sources + ops.quality_reports.
 // Supabase trả cột numeric dưới dạng chuỗi, nên các số đo để kiểu `number | string`.
 
-export type RunStatus = "running" | "success" | "partial" | "failed";
+export type RunStatus = "queued" | "running" | "success" | "partial" | "failed";
 export type RunType = "daily" | "hourly" | "manual" | "backfill";
 type Num = number | string | null;
 
@@ -40,6 +40,7 @@ export const CRAWL_RUN_COLUMNS =
   "freshness_hours, quality_details";
 
 export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
+  queued: "Đang chờ",
   running: "Đang chạy",
   success: "Thành công",
   partial: "Một phần",
@@ -48,6 +49,7 @@ export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
 
 /** Màu nhãn trạng thái: đỏ = thất bại, vàng = một phần, xanh = thành công. */
 export const RUN_STATUS_CLASS: Record<RunStatus, string> = {
+  queued: "bg-slate-100 text-slate-800 dark:bg-slate-900 dark:text-slate-200",
   running: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200",
   success: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
   partial: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",

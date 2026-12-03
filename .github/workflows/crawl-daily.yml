@@ -20,6 +20,10 @@ on:
         description: "Số tin tối đa mỗi nguồn"
         default: "150"
         type: string
+      run_id:
+        description: "ID ops.crawl_runs đã tạo trước ở trạng thái queued (tùy chọn, S7-T02)"
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -40,6 +44,7 @@ jobs:
       SOURCES: ${{ github.event_name == 'schedule' && 'itviec' || inputs.sources }}
       MAX_JOBS: ${{ github.event_name == 'schedule' && '150' || inputs.max_jobs }}
       RUN_TYPE: ${{ github.event_name == 'schedule' && 'daily' || 'manual' }}
+      RUN_ID: ${{ github.event_name == 'schedule' && '' || inputs.run_id }}
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v7
@@ -66,7 +71,8 @@ jobs:
             [[ "$s" =~ ^[a-z0-9_]+$ ]] || { echo "::error::Tên nguồn không hợp lệ: $s"; exit 1; }
           done
           [[ "$MAX_JOBS" =~ ^[0-9]+$ ]] || { echo "::error::max_jobs phải là số: $MAX_JOBS"; exit 1; }
-          echo "nguồn: $SOURCES · tối đa $MAX_JOBS tin/nguồn · run_type $RUN_TYPE"
+          [[ "$RUN_ID" =~ ^[0-9]*$ ]] || { echo "::error::run_id phải là số: $RUN_ID"; exit 1; }
+          echo "nguồn: $SOURCES · tối đa $MAX_JOBS tin/nguồn · run_type $RUN_TYPE · run_id ${RUN_ID:-auto}"
 
       - name: Cache tokenizer bge-m3 (đếm token khi cắt đoạn, S3-D07)
         uses: actions/cache@v4
@@ -83,5 +89,6 @@ jobs:
         run: |
           args=()
           for s in $SOURCES; do args+=("--source=$s"); done
+          if [ -n "$RUN_ID" ]; then args+=("--run-id=$RUN_ID"); fi
           uv run --no-dev python scripts/crawl.py run "${args[@]}" \
             --run-type="$RUN_TYPE" --max-jobs="$MAX_JOBS"

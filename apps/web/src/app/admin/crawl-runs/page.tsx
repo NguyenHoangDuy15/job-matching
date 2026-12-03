@@ -28,11 +28,15 @@ export default async function CrawlRunsPage({ searchParams }: PageProps<"/admin/
   await requireAccess("/admin/crawl-runs");
   const params = await searchParams;
   const openRun = typeof params.run === "string" ? params.run : undefined;
+  const rawSource = typeof params.source === "string" ? params.source.trim().toLowerCase() : "";
+  const sourceFilter = /^[a-z0-9_]{1,40}$/.test(rawSource) ? rawSource : "";
 
   const api = (await createClient()).schema("api");
-  const { data, error } = await api
-    .from("v_admin_crawl_runs")
-    .select(CRAWL_RUN_COLUMNS)
+  let query = api.from("v_admin_crawl_runs").select(CRAWL_RUN_COLUMNS);
+  if (sourceFilter) {
+    query = query.eq("source_code", sourceFilter);
+  }
+  const { data, error } = await query
     .order("started_at", { ascending: false })
     .limit(LIMIT)
     .returns<CrawlRunRow[]>();
@@ -44,11 +48,26 @@ export default async function CrawlRunsPage({ searchParams }: PageProps<"/admin/
     <PageShell title="Lịch sử crawl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          {LIMIT} lần chạy gần nhất, giờ Việt Nam. Bấm “Xem lỗi” để mở chi tiết từng lần chạy.
+          {sourceFilter ? (
+            <>
+              Đang lọc theo nguồn <code>{sourceFilter}</code> ·{" "}
+              <Link href="/admin/crawl-runs" className="underline underline-offset-4">
+                Xem tất cả nguồn
+              </Link>
+              .
+            </>
+          ) : (
+            <>{LIMIT} lần chạy gần nhất, giờ Việt Nam. Bấm “Xem lỗi” để mở chi tiết từng lần chạy.</>
+          )}
         </p>
-        <Link href="/admin" className={buttonVariants({ variant: "outline", size: "sm" })}>
-          Về tổng quan
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/admin/nguon" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Nguồn thu thập
+          </Link>
+          <Link href="/admin" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Về tổng quan
+          </Link>
+        </div>
       </div>
 
       {error ? (
