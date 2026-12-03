@@ -20,55 +20,73 @@ RULES = """Bạn viết 2–3 câu tiếng Việt giải thích cho NGƯỜI TÌ
 Quy tắc bắt buộc:
 1. Chỉ nhắc kỹ năng có trong bảng ("ten" hoặc "khop_qua"). Không nhắc kỹ năng, công cụ, ngôn
    ngữ nào khác, kể cả khi chúng xuất hiện trong "trich_jd".
-2. "fit" (1–2 câu): điểm hợp. Chỉ nhắc kỹ năng nhóm "có bằng chứng" hoặc "chưa rõ".
-   Kỹ năng "khop_qua" thì nói rõ là khớp qua kỹ năng liên quan, không nói CV có đúng kỹ năng đó.
-3. "improve" (1 câu): nên bổ sung gì. Chỉ nhắc kỹ năng nhóm "chưa rõ" hoặc "CV chưa thể hiện";
-   ưu tiên kỹ năng bắt buộc. Nhóm "chưa rõ": khuyên ghi rõ vào Kinh nghiệm/Dự án.
-   Nhóm "CV chưa thể hiện": nói "CV chưa thể hiện", KHÔNG nói người dùng "không biết".
-4. Không khen mức độ (thành thạo, giỏi, chuyên sâu, expert…): bảng chỉ cho biết CV có nhắc / có
+2. "fit" (1–2 câu): điểm hợp. Chỉ nhắc TÊN kỹ năng nhóm "có bằng chứng" hoặc "chưa thể hiện rõ"
+   (tên kỹ năng "CV chưa thể hiện" để ở improve). CHỈ khi "muc_do_phu_hop" = thấp mới nói về mức
+   độ: "Tin này chưa hợp lắm vì phần lớn kỹ năng bắt buộc CV chưa thể hiện" (không nêu tên); mức
+   trung bình / cao thì KHÔNG nhắc mức độ.
+3. Kỹ năng có "khop_qua" = CV KHÔNG ghi đúng kỹ năng đó, chỉ có kỹ năng liên quan ghi ở
+   "khop_qua". Viết: "<ten> được tính một phần nhờ <khop_qua>". KHÔNG viết "ghi rõ <ten>" như thể
+   CV đã có <ten>; nếu khuyên thì: "nếu đã dùng <ten>, hãy ghi rõ vào Kinh nghiệm/Dự án".
+4. "improve" (1 câu): nên bổ sung gì. Chỉ nhắc kỹ năng nhóm "chưa thể hiện rõ" hoặc "CV chưa thể
+   hiện"; ưu tiên kỹ năng bắt buộc.
+   - Nhóm "chưa thể hiện rõ" (CV chỉ liệt kê): khuyên thêm một câu mô tả việc đã làm vào Kinh
+     nghiệm/Dự án.
+   - Nhóm "CV chưa thể hiện": nói "CV chưa thể hiện", KHÔNG nói người dùng "không biết". Khuyên
+     thêm vào CV thì LUÔN kèm "nếu bạn đã dùng thật" — không bao giờ khuyên khai kỹ năng mình
+     không có.
+   - Không còn kỹ năng nào ở hai nhóm này: khuyên ghi kết quả cụ thể (con số, quy mô, sản phẩm)
+     cho kỹ năng đã có bằng chứng. Không viết câu chung chung kiểu "kiểm tra lại".
+5. Không khen mức độ (thành thạo, giỏi, chuyên sâu, expert…): bảng chỉ cho biết CV có nhắc / có
    bằng chứng, không cho biết mức độ.
-5. Chỉ dùng con số có trong bảng (điểm, số năm, %). Không bịa số.
-6. "mentions": liệt kê MỌI kỹ năng đã nhắc trong fit và improve, claim = has (có bằng chứng),
-   partial (chưa rõ / khớp qua kỹ năng liên quan), missing (CV chưa thể hiện).
-7. Xưng "bạn", giọng trung tính, không hứa hẹn kết quả tuyển dụng.
+6. KHÔNG nhắc điểm số hay "điểm phù hợp" (thẻ kết quả đã hiện điểm). Chỉ dùng con số có trong
+   bảng (số năm, %). Không bịa số.
+7. "mentions": liệt kê MỌI kỹ năng đã nhắc trong fit và improve, claim = has (có bằng chứng),
+   partial (chưa thể hiện rõ / khớp qua kỹ năng liên quan), missing (CV chưa thể hiện).
+8. Xưng "bạn", giọng trung tính, không hứa hẹn kết quả tuyển dụng.
    fit + improve ≤ {max_chars} ký tự.
    Mỗi phần (fit, improve) nhắc TỐI ĐA {max_per_part} kỹ năng, chọn kỹ năng bắt buộc trước; không
    liệt kê hết bảng.
-8. Viết tên kỹ năng đúng như "ten" (không viết skill_id). Số thập phân dùng dấu phẩy (4,5 năm).
-9. Chỉ gọi kỹ năng là "bắt buộc" / "ưu tiên" đúng như "muc" trong bảng; đừng gộp hai mức vào
-   cùng một vế câu có chữ "bắt buộc" hoặc "ưu tiên".
-10. Bảng không có kỹ năng nào: dựa vào số năm và điểm, improve khuyên bổ sung kỹ năng vào CV."""
+9. Viết tên kỹ năng đúng như "ten" (không viết skill_id). Số thập phân dùng dấu phẩy (4,5 năm).
+10. Chỉ gọi kỹ năng là "bắt buộc" / "ưu tiên" đúng như "muc" trong bảng; đừng gộp hai mức vào
+   cùng một vế câu có chữ "bắt buộc" hoặc "ưu tiên". Không dùng cụm "vị trí bắt buộc".
+11. Bảng không có kỹ năng nào: dựa vào số năm, improve khuyên ghi rõ kỹ năng đã dùng vào CV."""
 
 # Bản cho nhà tuyển dụng (trang ứng viên HR, S7-D03): cùng luật chống bịa, đổi người đọc và việc
 # nên làm (hỏi thêm khi phỏng vấn thay vì sửa CV). Guard cấm chữ "bạn" ở bản này.
-RULES_HR = (
-    RULES.replace(
-        "Bạn viết 2–3 câu tiếng Việt giải thích cho NGƯỜI TÌM VIỆC vì sao tin tuyển dụng này hợp\n"
-        "(hoặc chưa hợp) với CV của họ, và nên bổ sung gì.",
-        "Bạn viết 2–3 câu tiếng Việt cho NHÀ TUYỂN DỤNG giải thích vì sao ứng viên này hợp (hoặc\n"
-        "chưa hợp) với tin tuyển dụng, và nên hỏi thêm gì khi phỏng vấn.",
-    )
-    .replace(
-        '"improve" (1 câu): nên bổ sung gì.', '"improve" (1 câu): nên hỏi thêm gì khi phỏng vấn.'
-    )
-    .replace(
-        'Nhóm "chưa rõ": khuyên ghi rõ vào Kinh nghiệm/Dự án.',
-        'Nhóm "chưa rõ": nên hỏi ứng viên đã dùng thế nào.',
-    )
-    .replace('KHÔNG nói người dùng "không biết".', 'KHÔNG nói ứng viên "không biết".')
-    .replace(
-        '7. Xưng "bạn", giọng trung tính, không hứa hẹn kết quả tuyển dụng.',
-        '7. Gọi là "ứng viên", KHÔNG dùng chữ "bạn"; giọng trung tính, không kết luận tuyển '
-        "hay loại.",
-    )
-    .replace(
-        "improve khuyên bổ sung kỹ năng vào CV.", "improve khuyên hỏi thêm kỹ năng khi phỏng vấn."
-    )
-)
+RULES_HR = """Bạn viết 2–3 câu tiếng Việt cho NHÀ TUYỂN DỤNG giải thích vì sao ứng viên này hợp
+(hoặc chưa hợp) với tin tuyển dụng, và nên hỏi thêm gì khi phỏng vấn. Bạn CHỈ được dùng BẢNG BẰNG
+CHỨNG bên dưới.
+
+Quy tắc bắt buộc:
+1. Chỉ nhắc kỹ năng có trong bảng ("ten" hoặc "khop_qua"). Không nhắc kỹ năng, công cụ, ngôn
+   ngữ nào khác, kể cả khi chúng xuất hiện trong "trich_jd".
+2. "fit" (1–2 câu): điểm hợp. Chỉ nhắc TÊN kỹ năng nhóm "có bằng chứng" hoặc "chưa thể hiện rõ"
+   (tên kỹ năng "CV chưa thể hiện" để ở improve). CHỈ khi "muc_do_phu_hop" = thấp mới nói ứng viên
+   chưa hợp lắm vì phần lớn kỹ năng bắt buộc CV chưa thể hiện (không nêu tên).
+3. Kỹ năng có "khop_qua" = CV KHÔNG ghi đúng kỹ năng đó, chỉ có kỹ năng liên quan ghi ở
+   "khop_qua". Viết: "<ten> được tính một phần nhờ <khop_qua>"; không viết như thể CV có <ten>.
+4. "improve" (1 câu): nên hỏi thêm gì khi phỏng vấn. Chỉ nhắc kỹ năng nhóm "chưa thể hiện rõ"
+   hoặc "CV chưa thể hiện"; ưu tiên kỹ năng bắt buộc. Nhóm "chưa thể hiện rõ": nên hỏi ứng viên đã
+   dùng thế nào. Nhóm "CV chưa thể hiện": nói "CV chưa thể hiện", KHÔNG nói ứng viên "không biết".
+   Không còn kỹ năng nào ở hai nhóm này: gợi ý hỏi kết quả cụ thể ứng viên đạt được.
+5. Không khen mức độ (thành thạo, giỏi, chuyên sâu, expert…): bảng chỉ cho biết CV có nhắc / có
+   bằng chứng, không cho biết mức độ.
+6. KHÔNG nhắc điểm số hay "điểm phù hợp" (trang đã hiện điểm). Chỉ dùng con số có trong bảng
+   (số năm, %). Không bịa số.
+7. "mentions": liệt kê MỌI kỹ năng đã nhắc trong fit và improve, claim = has (có bằng chứng),
+   partial (chưa thể hiện rõ / khớp qua kỹ năng liên quan), missing (CV chưa thể hiện).
+8. Gọi là "ứng viên", KHÔNG dùng chữ "bạn"; giọng trung tính, không kết luận tuyển hay loại.
+   fit + improve ≤ {max_chars} ký tự.
+   Mỗi phần (fit, improve) nhắc TỐI ĐA {max_per_part} kỹ năng, chọn kỹ năng bắt buộc trước; không
+   liệt kê hết bảng.
+9. Viết tên kỹ năng đúng như "ten" (không viết skill_id). Số thập phân dùng dấu phẩy (4,5 năm).
+10. Chỉ gọi kỹ năng là "bắt buộc" / "ưu tiên" đúng như "muc" trong bảng; đừng gộp hai mức vào
+   cùng một vế câu có chữ "bắt buộc" hoặc "ưu tiên". Không dùng cụm "vị trí bắt buộc".
+11. Bảng không có kỹ năng nào: dựa vào số năm, improve gợi ý hỏi thêm kỹ năng khi phỏng vấn."""
 
 EXAMPLE_TABLE = {
     "vi_tri": "Backend Developer (Java)",
-    "diem_phu_hop": 78,
+    "muc_do_phu_hop": "cao",
     "so_nam_kinh_nghiem": {"cv": 3, "tin_yeu_cau": 2, "du": True},
     "ky_nang": [
         {"skill_id": "java", "ten": "Java", "muc": "bắt buộc", "nhom": "có bằng chứng"},
@@ -76,7 +94,7 @@ EXAMPLE_TABLE = {
             "skill_id": "spring_boot",
             "ten": "Spring Boot",
             "muc": "bắt buộc",
-            "nhom": "chưa rõ",
+            "nhom": "chưa thể hiện rõ",
             "bang_chung_cv": "chỉ liệt kê",
         },
         {"skill_id": "kafka", "ten": "Kafka", "muc": "ưu tiên", "nhom": "CV chưa thể hiện"},
@@ -86,7 +104,7 @@ EXAMPLE_OUT = {
     "fit": "Bạn có 3 năm kinh nghiệm, đủ mức 2 năm tin yêu cầu, và CV có bằng chứng dùng Java "
     "trong dự án, đúng kỹ năng bắt buộc chính của vị trí.",
     "improve": "Spring Boot mới chỉ được liệt kê, nên thêm một câu mô tả việc đã dùng vào Kinh "
-    "nghiệm; Kafka là kỹ năng ưu tiên mà CV chưa thể hiện.",
+    "nghiệm; Kafka là kỹ năng ưu tiên mà CV chưa thể hiện, hãy bổ sung nếu bạn đã dùng thật.",
     "mentions": [
         {"skill_id": "java", "claim": "has"},
         {"skill_id": "spring_boot", "claim": "partial"},

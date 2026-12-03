@@ -110,10 +110,9 @@ def template(table: EvidenceTable, audience: str = "seeker") -> dict:
         names = [f"{r.name} (qua {r.via})" if r.via else r.name for r in strong]
         fit.append(f"CV có bằng chứng cho {_join(names)}, là kỹ năng tin này cần.")
     elif weak:
-        fit.append(
-            f"CV có nhắc {_join([r.name for r in weak[:3]])} nhưng chưa thể hiện rõ trong "
-            "kinh nghiệm hoặc dự án."
-        )
+        names = [f"{r.name} (tính qua {r.via})" if r.via else r.name for r in weak[:2]]
+        fit.append(f"CV có liên quan tới {_join(names)} nhưng chưa thể hiện rõ trong kinh nghiệm "
+                   "hoặc dự án.")  # fmt: skip
     elif rows:
         fit.append("CV chưa thể hiện các kỹ năng chính tin này yêu cầu.")
     else:
@@ -141,8 +140,8 @@ def template(table: EvidenceTable, audience: str = "seeker") -> dict:
         )
     elif weak:
         improve = (
-            f"Nên ghi rõ việc đã dùng {_join([r.name for r in weak[:2]])} vào mục Kinh nghiệm "
-            "hoặc Dự án."
+            f"Nếu đã dùng {_join([r.name for r in weak[:2]])}, nên ghi rõ việc đó vào mục Kinh "
+            "nghiệm hoặc Dự án."
         )
     else:
         improve = "Có thể ghi thêm kết quả cụ thể của từng dự án để CV rõ ràng hơn."
