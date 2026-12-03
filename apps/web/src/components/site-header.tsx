@@ -32,7 +32,7 @@ const NAV: Record<Role | "guest", NavItem[]> = {
   ],
   admin: [
     { href: "/admin", label: "Tổng quan" },
-    { href: "/admin/nguoi-dung", label: "Người dùng", soon: "Sprint 7" },
+    { href: "/admin/nguoi-dung", label: "Người dùng" },
     { href: "/admin/nguon", label: "Nguồn thu thập", soon: "Sprint 7" },
     { href: "/huong-dan", label: "Hướng dẫn" },
   ],

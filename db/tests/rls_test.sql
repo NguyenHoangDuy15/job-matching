@@ -2632,6 +2632,128 @@ insert into results select 'S7-D02 xóa CV → xóa cache giải thích + phản
   '0|0';
 delete from ops.llm_cache where purpose = 'explain' and model = 'gemini-test';
 
+-- Test nhóm 21 (S7-T01, migration 0044): trang quản trị người dùng, đổi vai trò, khóa/mở & thu hồi phiên
+-- Tạo sẵn user thử nghiệm + phiên auth.sessions
+insert into auth.users (id, email, raw_user_meta_data, last_sign_in_at)
+values ('00000000-0000-0000-0000-000000000071', 'target.s7t01@x.vn',
+        '{"full_name":"Nguyễn S7 Target"}'::jsonb, now() - interval '2 hours');
+insert into auth.sessions (user_id) values ('00000000-0000-0000-0000-000000000071');
+
+-- Admin đang hoạt động đọc được api.v_admin_users (có email, last_sign_in_at) và tìm không phân biệt hoa/thường
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000d","user_role":"admin","account_status":"active"}';
+insert into results select 'S7-T01 v_admin_users: admin tìm email không phân biệt hoa thường',
+  count(*)::text || '|' || bool_and(last_sign_in_at is not null)::text, '1|true'
+  from api.v_admin_users where lower(email) like '%target.s7t01%';
+
+-- Đổi seeker → HR không có tổ chức → 22023; user lạ → P0002; hạ admin cuối cùng → 22023; khóa thiếu lý do → 22023
+do $$
+declare v_state text;
+begin
+  begin
+    perform api.admin_set_role('00000000-0000-0000-0000-000000000071'::uuid, 'hr', null);
+    insert into results values ('S7-T01 admin_set_role: HR thiếu tổ chức bị chặn', 'ok', '22023');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S7-T01 admin_set_role: HR thiếu tổ chức bị chặn', v_state, '22023');
+  end;
+  begin
+    perform api.admin_set_role('00000000-0000-0000-0000-000000009999'::uuid, 'seeker', null);
+    insert into results values ('S7-T01 admin_set_role: user không tồn tại → P0002', 'ok', 'P0002');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S7-T01 admin_set_role: user không tồn tại → P0002', v_state, 'P0002');
+  end;
+  begin
+    perform api.admin_set_role('00000000-0000-0000-0000-00000000000d'::uuid, 'seeker', null);
+    insert into results values ('S7-T01 admin_set_role: chặn tự hạ admin hoạt động cuối cùng', 'ok', '22023');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S7-T01 admin_set_role: chặn tự hạ admin hoạt động cuối cùng', v_state, '22023');
+  end;
+  begin
+    perform api.admin_set_account_status('00000000-0000-0000-0000-000000000071'::uuid, 'locked', '   ');
+    insert into results values ('S7-T01 admin_set_account_status: khóa thiếu lý do bị chặn', 'ok', '22023');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S7-T01 admin_set_account_status: khóa thiếu lý do bị chặn', v_state, '22023');
+  end;
+end $$;
+
+-- Đổi seeker → HR có tổ chức hợp lệ: thành công, thu hồi auth.sessions, ghi audit_log trước/sau
+select api.admin_set_role(
+  '00000000-0000-0000-0000-000000000071'::uuid,
+  'hr',
+  '10000000-0000-0000-0000-00000000000a'::uuid
+);
+reset role;
+insert into results select 'S7-T01 admin_set_role: đổi sang HR có org thu hồi phiên + ghi audit',
+  (select role::text || '|' || coalesce(org_id::text, '') from app.profiles where user_id = '00000000-0000-0000-0000-000000000071')
+  || '|' || (select count(*)::text from auth.sessions where user_id = '00000000-0000-0000-0000-000000000071')
+  || '|' || (select detail ->> 'old_role' || '->' || (detail ->> 'new_role')
+               from app.audit_log
+              where action = 'role_changed' and entity_id = '00000000-0000-0000-0000-000000000071'
+              order by id desc limit 1),
+  'hr|10000000-0000-0000-0000-00000000000a|0|seeker->hr';
+
+-- Tạo phiên mới rồi khóa user: phiên bị xóa (= 0), ghi audit có lý do; mở khóa không khôi phục phiên cũ
+insert into auth.sessions (user_id) values ('00000000-0000-0000-0000-000000000071');
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000d","user_role":"admin","account_status":"active"}';
+select api.admin_set_account_status('00000000-0000-0000-0000-000000000071'::uuid, 'locked', 'Spam hàng loạt');
+select api.admin_set_account_status('00000000-0000-0000-0000-000000000071'::uuid, 'active', null);
+reset role;
+insert into results select 'S7-T01 admin_set_account_status: khóa xóa phiên, mở không khôi phục phiên + đủ 2 audit',
+  (select status::text || '|' || coalesce(locked_reason, '∅') from app.profiles where user_id = '00000000-0000-0000-0000-000000000071')
+  || '|' || (select count(*)::text from auth.sessions where user_id = '00000000-0000-0000-0000-000000000071')
+  || '|' || (select count(*)::text from app.audit_log where action = 'status_changed' and entity_id = '00000000-0000-0000-0000-000000000071'),
+  'active|∅|0|2';
+
+-- Seeker & HR thấy 0 dòng ở v_admin_users và bị chặn 42501 khi gọi admin_set_account_status
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","user_role":"seeker","account_status":"active"}';
+insert into results select 'S7-T01 v_admin_users: seeker nhận 0 dòng', count(*)::text, '0' from api.v_admin_users;
+reset role;
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+insert into results select 'S7-T01 v_admin_users: HR nhận 0 dòng', count(*)::text, '0' from api.v_admin_users;
+do $$
+declare v_state text;
+begin
+  perform api.admin_set_account_status('00000000-0000-0000-0000-000000000071'::uuid, 'locked', 'Thử');
+  insert into results values ('S7-T01 admin_set_account_status: HR bị chặn', 'ok', '42501');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S7-T01 admin_set_account_status: HR bị chặn', v_state, '42501');
+end $$;
+reset role;
+
+-- Admin bị khóa (dù cầm JWT cũ user_role=admin, account_status=active): thấy 0 dòng & bị chặn RPC
+insert into auth.users (id, email, raw_user_meta_data)
+values ('00000000-0000-0000-0000-000000000072', 'locked.admin@x.vn', '{"full_name":"Admin Khóa"}'::jsonb);
+update app.profiles set role = 'admin', status = 'locked', locked_reason = 'Test khóa'
+ where user_id = '00000000-0000-0000-0000-000000000072';
+
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-000000000072","user_role":"admin","account_status":"active"}';
+do $$
+declare
+  v_cnt   integer;
+  v_state text;
+begin
+  select count(*) into v_cnt from api.v_admin_users;
+  begin
+    perform api.admin_set_role('00000000-0000-0000-0000-000000000071'::uuid, 'seeker', null);
+    v_state := 'ok';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+  end;
+  insert into results values ('S7-T01 admin bị khóa: 0 dòng v_admin_users + chặn RPC',
+                              v_cnt::text || '|' || v_state, '0|42501');
+end $$;
+reset role;
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 
