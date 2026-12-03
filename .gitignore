@@ -17,6 +17,9 @@ data/storage/*
 *.docx
 *.doc
 *.zip
+*.dump
+*.dump.sha256
+*.dump.counts.txt
 # CV mẫu GIẢ cho test (S3-D01): tests/fixtures/cv/README.md
 !tests/fixtures/cv/**/*.pdf
 !tests/fixtures/cv/**/*.docx
