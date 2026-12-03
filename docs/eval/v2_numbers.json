@@ -1,0 +1,308 @@
+{
+ "as_of": "2026-12-03",
+ "f1": {
+  "source": "reports/eval_extraction_s7d05_sau_kt.json",
+  "model_version": "dict-eb598164+rules-v1-eb5abe00+jev_local_v1",
+  "lan1_dev": {
+   "precision": 0.995,
+   "recall": 0.66,
+   "f1": 0.794,
+   "tp": 394,
+   "pred": 396,
+   "gold": 597
+  },
+  "dev": {
+   "precision": 0.993,
+   "recall": 0.742,
+   "f1": 0.849,
+   "tp": 443,
+   "pred": 446,
+   "gold": 597
+  },
+  "test": {
+   "precision": 0.938,
+   "recall": 0.73,
+   "f1": 0.821,
+   "tp": 666,
+   "pred": 710,
+   "gold": 912
+  },
+  "gop": {
+   "precision": 0.959,
+   "recall": 0.735,
+   "f1": 0.832,
+   "tp": 1109,
+   "pred": 1156,
+   "gold": 1509
+  },
+  "test_family": {
+   "Backend": 0.944,
+   "Frontend": 0.883,
+   "Fullstack": 0.83,
+   "Mobile": 0.757,
+   "Data & AI": 0.755,
+   "DevOps & Cloud": 0.788,
+   "QA / Tester": 0.805,
+   "Product / BA / Khác": 0.779
+  },
+  "test_source": {
+   "itviec": 0.874,
+   "topcv": 0.807,
+   "vietnamworks": 0.757
+  }
+ },
+ "ndcg": {
+  "ranker": "ranker-v1.2",
+  "weights": {
+   "K": 0.25,
+   "M": 0.0,
+   "E": 0.65,
+   "X": 0.1
+  },
+  "test": {
+   "bm25": {
+    "ndcg": 0.7173,
+    "ndcg_ci": [
+     0.6594,
+     0.7676
+    ],
+    "p": 0.5933,
+    "p_ci": [
+     0.4867,
+     0.7
+    ]
+   },
+   "vector": {
+    "ndcg": 0.8014,
+    "ndcg_ci": [
+     0.7567,
+     0.8463
+    ],
+    "p": 0.7133,
+    "p_ci": [
+     0.6,
+     0.8133
+    ]
+   },
+   "hybrid_v11": {
+    "ndcg": 0.7217,
+    "ndcg_ci": [
+     0.6733,
+     0.7801
+    ],
+    "p": 0.6067,
+    "p_ci": [
+     0.5067,
+     0.7267
+    ]
+   },
+   "hybrid": {
+    "ndcg": 0.8312,
+    "ndcg_ci": [
+     0.7929,
+     0.8689
+    ],
+    "p": 0.7133,
+    "p_ci": [
+     0.6133,
+     0.8067
+    ]
+   }
+  },
+  "diff": {
+   "hybrid-vector": {
+    "d": 0.0299,
+    "p": 0.1123
+   },
+   "hybrid-hybrid_v11": {
+    "d": 0.1096,
+    "p": 0.0063
+   },
+   "hybrid-bm25": {
+    "d": 0.114,
+    "p": 0.0019
+   }
+  },
+  "human": {
+   "bm25": 0.4606,
+   "vector": 0.6061,
+   "hybrid_v11": 0.5758,
+   "hybrid": 0.6303
+  },
+  "human_pairs": 165,
+  "v1_test": {
+   "bm25": 0.7165,
+   "vector": 0.7987,
+   "hybrid_v11": 0.7116,
+   "hybrid": 0.8318
+  },
+  "family": {
+   "other": {
+    "cvs": 10,
+    "bm25": 0.7181,
+    "vector": 0.8434,
+    "hybrid_v11": 0.7048,
+    "hybrid": 0.851
+   },
+   "backend": {
+    "cvs": 5,
+    "bm25": 0.7553,
+    "vector": 0.8653,
+    "hybrid_v11": 0.7002,
+    "hybrid": 0.8889
+   },
+   "data_ai": {
+    "cvs": 5,
+    "bm25": 0.7431,
+    "vector": 0.7787,
+    "hybrid_v11": 0.6943,
+    "hybrid": 0.8367
+   },
+   "frontend": {
+    "cvs": 3,
+    "bm25": 0.7543,
+    "vector": 0.8514,
+    "hybrid_v11": 0.8642,
+    "hybrid": 0.8301
+   },
+   "devops": {
+    "cvs": 2,
+    "bm25": 0.855,
+    "vector": 0.8293,
+    "hybrid_v11": 0.7308,
+    "hybrid": 0.8783
+   },
+   "mobile": {
+    "cvs": 2,
+    "bm25": 0.9027,
+    "vector": 0.7115,
+    "hybrid_v11": 0.7742,
+    "hybrid": 0.8185
+   },
+   "qa": {
+    "cvs": 2,
+    "bm25": 0.6748,
+    "vector": 0.8451,
+    "hybrid_v11": 0.7672,
+    "hybrid": 0.8806
+   },
+   "fullstack": {
+    "cvs": 1,
+    "bm25": 0.7712,
+    "vector": 0.6875,
+    "hybrid_v11": 0.9031,
+    "hybrid": 0.7344
+   }
+  }
+ },
+ "explain": {
+  "seeker": {
+   "samples": 30,
+   "fresh": 30,
+   "llm": 30,
+   "template": 0,
+   "fabricated": 0,
+   "p50_ms": 1212,
+   "p95_ms": 1508,
+   "calls": 32,
+   "tokens_in": 61966,
+   "tokens_out": 7876,
+   "cost_usd": 0.038281
+  },
+  "hr": {
+   "samples": 30,
+   "fresh": 24,
+   "llm": 29,
+   "template": 1,
+   "fabricated": 0,
+   "p50_ms": 1139,
+   "p95_ms": 1923,
+   "calls": 26,
+   "tokens_in": 46972,
+   "tokens_out": 6162,
+   "cost_usd": 0.029496
+  }
+ },
+ "prod": {
+  "from": "2026-11-25",
+  "to": "2026-12-03",
+  "requests": 251,
+  "latency": [
+   {
+    "endpoint": "POST /match/jobs",
+    "n": 48,
+    "p50": 512,
+    "p95": 2196,
+    "max": 2535
+   },
+   {
+    "endpoint": "POST /match/single-jd",
+    "n": 10,
+    "p50": 418,
+    "p95": 1002,
+    "max": 1179
+   },
+   {
+    "endpoint": "POST /cv/parse",
+    "n": 2,
+    "p50": 4086,
+    "p95": 5298,
+    "max": 5433
+   }
+  ],
+  "match_status": {
+   "200": 58,
+   "401": 9,
+   "422": 1,
+   "429": 2,
+   "503": 94
+  },
+  "llm_days": [
+   {
+    "purpose": "jd_extract",
+    "day": "2026-12-01",
+    "calls": 178,
+    "hits": 35,
+    "tokens_in": 532011,
+    "tokens_out": 15378,
+    "cost_usd": 0.195852
+   },
+   {
+    "purpose": "jd_extract",
+    "day": "2026-12-02",
+    "calls": 0,
+    "hits": 128,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "cost_usd": 0.0
+   },
+   {
+    "purpose": "jd_extract",
+    "day": "2026-12-03",
+    "calls": 48,
+    "hits": 158,
+    "tokens_in": 154365,
+    "tokens_out": 5591,
+    "cost_usd": 0.060288
+   }
+  ]
+ },
+ "lab": {
+  "cpu05": {
+   "p50": 270,
+   "p95": 897,
+   "cpu_ms": 45
+  },
+  "cpu01": {
+   "p50": null,
+   "p95": 39397,
+   "cpu_ms": 121
+  },
+  "cpu2_vn": {
+   "p50": 305,
+   "p95": 442,
+   "cpu_ms": 66
+  }
+ },
+ "tier3_max_calls": 150
+}
