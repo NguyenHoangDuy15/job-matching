@@ -2846,6 +2846,110 @@ reset role;
 
 delete from ops.crawl_runs where id = current_setting('test.s7t02_run')::bigint;
 
+-- Test nhóm 23 (S7-T03, migration 0046): hàng đợi tin nghi trùng, idempotent, conflict & merge_jobs
+insert into core.jobs (title, title_norm, company_id, apply_url, description)
+values
+  ('Kỹ sư Backend Python Senior', 'ky su backend python senior', 1, 'https://itviec.com/s7t03-a', 'Mô tả A'),
+  ('Kỹ sư Backend Python (Senior)', 'ky su backend python senior', 1, 'https://vnw.com/s7t03-b', 'Mô tả B'),
+  ('Chuyên viên Data Analyst', 'chuyen vien data analyst', 1, 'https://itviec.com/s7t03-c', 'Mô tả C');
+
+select id as s7t03_a from core.jobs where apply_url = 'https://itviec.com/s7t03-a' \gset
+select id as s7t03_b from core.jobs where apply_url = 'https://vnw.com/s7t03-b' \gset
+select id as s7t03_c from core.jobs where apply_url = 'https://itviec.com/s7t03-c' \gset
+select set_config('test.s7t03_a', :'s7t03_a', false),
+       set_config('test.s7t03_b', :'s7t03_b', false),
+       set_config('test.s7t03_c', :'s7t03_c', false) \gset s7t03_cfg_
+
+insert into core.dedup_candidates (job_a, job_b, similarity, status)
+values
+  (least(:s7t03_a, :s7t03_b), greatest(:s7t03_a, :s7t03_b), 0.82, 'pending'),
+  (least(:s7t03_a, :s7t03_c), greatest(:s7t03_a, :s7t03_c), 0.74, 'pending');
+
+-- HR & seeker thấy 0 dòng ở v_admin_dedup_queue; HR gọi admin_resolve_dedup bị chặn 42501
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000b","user_role":"hr","account_status":"active","org_id":"10000000-0000-0000-0000-00000000000a"}';
+do $$
+declare
+  v_cnt   integer;
+  v_state text;
+begin
+  select count(*) into v_cnt from api.v_admin_dedup_queue;
+  begin
+    perform api.admin_resolve_dedup(current_setting('test.s7t03_a')::bigint,
+                                    current_setting('test.s7t03_b')::bigint, 'distinct', null);
+    v_state := 'ok';
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+  end;
+  insert into results values ('S7-T03 HR không đọc v_admin_dedup_queue và bị chặn RPC',
+                              v_cnt::text || '|' || v_state, '0|42501');
+end $$;
+reset role;
+
+-- Admin đọc v_admin_dedup_queue theo similarity giảm dần
+set role authenticated;
+set request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000d","user_role":"admin","account_status":"active"}';
+insert into results select 'S7-T03 v_admin_dedup_queue: admin thấy cặp pending sắp theo similarity giảm dần',
+  count(*)::text || '|' || (max(similarity) >= 0.81)::text, '2|true'
+  from api.v_admin_dedup_queue where status = 'pending' and job_a = :s7t03_a;
+
+-- Quyết định Không gộp (distinct) cho cặp (a, c) + gọi lặp lại lần 2 phải idempotent (chỉ 1 audit)
+select set_config('test.s7t03_d1', api.admin_resolve_dedup(:s7t03_a, :s7t03_c, 'distinct', 'Khác vị trí') ->> 'already_resolved', false);
+select set_config('test.s7t03_d2', api.admin_resolve_dedup(:s7t03_a, :s7t03_c, 'distinct', 'Gọi lại') ->> 'already_resolved', false);
+insert into results select 'S7-T03 admin_resolve_dedup distinct: lần 1 lưu, lần 2 idempotent (1 audit)',
+  current_setting('test.s7t03_d1')
+  || '|' || current_setting('test.s7t03_d2')
+  || '|' || (select count(*)::text from app.audit_log
+              where action = 'dedup_resolved'
+                and entity_id = least(:s7t03_a, :s7t03_c)::text || ':' || greatest(:s7t03_a, :s7t03_c)::text),
+  'false|true|1';
+
+-- Gọi quyết định ngược lại (merged) trên cặp đã distinct → báo conflict 40001
+do $$
+declare v_state text;
+begin
+  perform api.admin_resolve_dedup(current_setting('test.s7t03_a')::bigint,
+                                  current_setting('test.s7t03_c')::bigint, 'merged', null);
+  insert into results values ('S7-T03 admin_resolve_dedup: đổi quyết định ngược lại bị chặn 40001', 'ok', '40001');
+exception when others then
+  get stacked diagnostics v_state = returned_sqlstate;
+  insert into results values ('S7-T03 admin_resolve_dedup: đổi quyết định ngược lại bị chặn 40001', v_state, '40001');
+end $$;
+
+-- Quyết định Gộp (merged) cho cặp (a, b): gọi core.merge_jobs đóng b (duplicate_of = a), lần 2 idempotent
+select set_config('test.s7t03_m1', api.admin_resolve_dedup(:s7t03_a, :s7t03_b, 'merged', 'Trùng mô tả') ->> 'already_resolved', false);
+select set_config('test.s7t03_m2', api.admin_resolve_dedup(:s7t03_a, :s7t03_b, 'merged', null) ->> 'already_resolved', false);
+insert into results select 'S7-T03 admin_resolve_dedup merged: gộp bằng core.merge_jobs + idempotent',
+  current_setting('test.s7t03_m1')
+  || '|' || current_setting('test.s7t03_m2')
+  || '|' || (select status::text || '|' || coalesce(close_reason, '') || '|' || (duplicate_of = :s7t03_a)::text
+               from core.jobs where id = :s7t03_b),
+  'false|true|closed|duplicate|true';
+
+-- Cặp không tồn tại → P0002; quyết định lạ → 22023
+do $$
+declare v_state text;
+begin
+  begin
+    perform api.admin_resolve_dedup(999991, 999992, 'merged', null);
+    insert into results values ('S7-T03 admin_resolve_dedup: cặp không tồn tại → P0002', 'ok', 'P0002');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S7-T03 admin_resolve_dedup: cặp không tồn tại → P0002', v_state, 'P0002');
+  end;
+  begin
+    perform api.admin_resolve_dedup(current_setting('test.s7t03_a')::bigint,
+                                    current_setting('test.s7t03_b')::bigint, 'delete', null);
+    insert into results values ('S7-T03 admin_resolve_dedup: quyết định lạ → 22023', 'ok', '22023');
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate;
+    insert into results values ('S7-T03 admin_resolve_dedup: quyết định lạ → 22023', v_state, '22023');
+  end;
+end $$;
+reset role;
+
+delete from core.jobs where id in (:s7t03_a, :s7t03_b, :s7t03_c);
+
 -- In bảng kết quả và dừng CI nếu có bất kỳ test nào FAIL
 select test, got, expected, case when got = expected then 'PASS' else 'FAIL' end as status from results;
 

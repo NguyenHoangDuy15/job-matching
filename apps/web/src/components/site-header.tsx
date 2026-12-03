@@ -34,6 +34,7 @@ const NAV: Record<Role | "guest", NavItem[]> = {
     { href: "/admin", label: "Tổng quan" },
     { href: "/admin/nguoi-dung", label: "Người dùng" },
     { href: "/admin/nguon", label: "Nguồn thu thập" },
+    { href: "/admin/tin-nghi-trung", label: "Tin nghi trùng" },
     { href: "/huong-dan", label: "Hướng dẫn" },
   ],
 };
