@@ -39,12 +39,21 @@ def test_can_be_run_by_hand_for_acceptance(wf):
 
 
 def test_runs_the_same_crawl_command_as_locally(wf):
-    run = _steps(wf)[-1]["run"]
-    assert "python scripts/crawl.py run" in run
+    crawl_steps = [s for s in _steps(wf) if "python scripts/crawl.py run" in s.get("run", "")]
+    assert len(crawl_steps) == 1
+    run = crawl_steps[0]["run"]
     assert '--run-type="$RUN_TYPE"' in run
     env = wf["jobs"]["crawl"]["env"]
     # Lượt theo lịch ghi ops.crawl_runs.run_type = 'daily', chạy tay ghi 'manual'.
     assert "'daily'" in env["RUN_TYPE"] and "'manual'" in env["RUN_TYPE"]
+
+
+def test_discord_alert_step_only_runs_on_failure_with_secret(wf):
+    alert_steps = [s for s in _steps(wf) if "DISCORD_WEBHOOK_URL" in s.get("run", "")]
+    assert len(alert_steps) == 1
+    step = alert_steps[0]
+    assert "failure()" in str(step.get("if", ""))
+    assert step["env"]["DISCORD_WEBHOOK_URL"] == "${{ secrets.DISCORD_WEBHOOK_URL }}"
 
 
 def test_database_url_only_comes_from_secret(wf):

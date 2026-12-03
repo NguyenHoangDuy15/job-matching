@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     cv_parse_workflow: str = "cv-parse-worker.yml"
     cv_parse_ref: str = "main"
     llm_api_key: str = ""  # Gemini, Tầng 3 gắn kỹ năng (S5-D04); trống = phễu dừng ở Tầng 2
+    # S7-T05: Sentry observability (trống = tắt trên dev/test)
+    sentry_dsn: str = ""
+    sentry_environment: str = "development"
+    sentry_release: str = ""
+    sentry_traces_sample_rate: float = 0.05
 
     @property
     def jwks_url(self) -> str:
