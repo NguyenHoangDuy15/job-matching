@@ -4,7 +4,8 @@
     uv run python scripts/uat_repro.py find --email nguoi.thu@example.com --since "2026-12-22 09:00"
     # 2. Các lượt người dùng bấm "Giải thích này sai" / "Không liên quan"
     uv run python scripts/uat_repro.py feedback --since "2026-12-22 09:00"
-    # 3. Gói tái hiện một lượt chấm; --rerun chấm lại CV đó bằng code + kho tin hiện tại
+    # 3. Gói tái hiện một lượt chấm (Top N, Chấm 1 JD, HR xếp hạng); --rerun chấm lại bằng code
+    #    + kho tin hiện tại, đúng đường API của loại lượt đó
     uv run python scripts/uat_repro.py show 123 --rerun
 
 Đọc production bằng DATABASE_URL trong phiên `read only`; chấm lại dùng MATCHER_DATABASE_URL (role
@@ -66,12 +67,42 @@ select c.target_title, c.years_exp::float8, c.parse_status, c.profile_confirmed_
 """
 _RESULTS_SQL = """
 select m.rank, m.job_id, j.title, co.name, j.status::text, m.score_h::float8, m.k, m.m, m.e, m.x,
-       m.gap, m.explanation
+       m.gap, m.explanation, m.cv_id, c.years_exp::float8,
+       (select count(*) from app.cv_skills s where s.cv_id = m.cv_id)
   from app.match_results m
   left join core.jobs j on j.id = m.job_id
   left join core.companies co on co.id = j.company_id
+  left join app.cvs c on c.id = m.cv_id
  where m.request_id = %s order by m.rank
 """
+# Tin của lượt Chấm 1 JD / HR xếp hạng: cột section + kỹ năng đã lưu (như eval_en06 _CLOSED_SQL)
+_JOB_SQL = """
+select j.id, j.origin::text, j.status::text, j.title, j.description, j.requirements, j.preferred,
+       j.jd_text, j.years_exp_min::float8, j.seniority::text, j.work_mode::text, j.job_family_id,
+       coalesce(jsonb_agg(jsonb_build_object('skill_id', s.slug, 'name', s.name,
+                                             'level', js.level::text))
+                filter (where s.slug is not null), '[]'::jsonb)
+  from core.jobs j
+  left join core.job_skills js on js.job_id = j.id and js.level in ('required', 'preferred')
+  left join ref.skills s on s.id = js.skill_id
+ where j.id = %s
+ group by j.id
+"""
+_JOB_KEYS = (
+    "id",
+    "origin",
+    "status",
+    "title",
+    "description",
+    "requirements",
+    "preferred",
+    "jd_text",
+    "years_exp_min",
+    "seniority",
+    "work_mode",
+    "job_family_id",
+    "skills",
+)
 _FEEDBACK_SQL = """
 select f.id, f.request_id, f.rank, f.kind, f.created_at, f.comment, f.explanation, f.meta
   from app.feedback f where {where} order by f.created_at
@@ -170,12 +201,16 @@ def load_request(conn, rid: int) -> dict | None:
                   "profile_confirmed": c[3] is not None, "sections": c[4], "hr_cv": c[5],
                   "skills": c[6]}  # fmt: skip
     res_keys = ("rank", "job_id", "title", "company", "job_status", "score", "K", "M", "E", "X",
-                "gap", "explanation")  # fmt: skip
+                "gap", "explanation", "cv_id", "cv_years", "cv_skills")  # fmt: skip
     results = [dict(zip(res_keys, x, strict=True)) for x in conn.execute(_RESULTS_SQL, (rid,))]
+    job = None
+    if req["job_id"] and req["kind"] != "seeker_topn":
+        row = conn.execute(_JOB_SQL, (req["job_id"],)).fetchone()
+        job = dict(zip(_JOB_KEYS, row, strict=True)) if row else None
     fb = conn.execute(_FEEDBACK_SQL.format(where="f.request_id = %s"), (rid,)).fetchall()
     feedback = [{"id": f[0], "rank": f[2], "kind": f[3], "created_at": f[4].isoformat(),
                  "comment": f[5], "explanation": f[6], "meta": f[7]} for f in fb]  # fmt: skip
-    return {"request": req, "cv": cv, "results": results, "feedback": feedback}
+    return {"request": req, "cv": cv, "job": job, "results": results, "feedback": feedback}
 
 
 def cv_vectors_from_db(conn, cv_id, cv: dict, cache):
@@ -198,26 +233,44 @@ def cv_vectors_from_db(conn, cv_id, cv: dict, cache):
     return cache.vectors_for_texts([c.content for c in chunks]), "vector hóa lại"
 
 
-def rerun(conn, bundle: dict) -> dict:
-    """Chấm lại CV bằng engine + kho tin hiện tại, cùng bộ lọc và N như lượt gốc."""
+def _engine():
+    """Kho tin hiện tại (role chỉ đọc), cấu hình, cây kỹ năng, cache vector CV (Workers AI)."""
     from embedding.embedder import from_env
     from ingestion.crawl import load_env_file
     from ranking.components import load_ranker_config
     from ranking.engine import MatcherDB
-    from ranking.rank import MatchFilters, cv_input_from_profile, rank
     from ranking.semantic import CvVectorCache
     from skillkit.levels.pipeline import SKILLS_YAML
     from skillkit.taxonomy import load_taxonomy
 
-    req, cv = bundle["request"], bundle["cv"]
-    if req["kind"] != "seeker_topn" or cv is None:
-        return {"skipped": f"chấm lại mới hỗ trợ Top N người tìm việc (lượt này: {req['kind']})"}
     load_env_file(("MATCHER_DATABASE_URL", "EMBEDDER", "CF_ACCOUNT_ID", "CF_API_TOKEN"))
     emb = from_env()
     cache = CvVectorCache(emb) if emb is not None else None
-    vectors, vec_note = cv_vectors_from_db(conn, req["cv_id"], cv, cache)
-    cfg, tax = load_ranker_config(), load_taxonomy(SKILLS_YAML)
     snap = MatcherDB(os.environ["MATCHER_DATABASE_URL"].replace("+psycopg", "")).build_snapshot()
+    return snap, load_ranker_config(), load_taxonomy(SKILLS_YAML), cache
+
+
+def rerun(conn, bundle: dict) -> dict:
+    """Chấm lại bằng engine + kho tin hiện tại, đúng đường API của loại lượt chấm."""
+    kind = bundle["request"]["kind"]
+    fn = {"seeker_topn": rerun_topn, "seeker_single": rerun_single, "hr_rank": rerun_hr}.get(kind)
+    if fn is None:
+        return {"skipped": f"chưa hỗ trợ chấm lại loại {kind}"}
+    if kind != "hr_rank" and bundle["cv"] is None:
+        return {"skipped": "CV của lượt này đã bị xóa"}
+    if kind != "seeker_topn" and bundle.get("job") is None:
+        return {"skipped": "tin / JD của lượt này đã bị xóa"}
+    snap, cfg, tax, cache = _engine()
+    out = fn(conn, bundle, snap, cfg, tax, cache)
+    return {"engine_version": cfg.version, "corpus_size": snap.corpus_size, **out}
+
+
+def rerun_topn(conn, bundle, snap, cfg, tax, cache) -> dict:
+    """Top N: cùng bộ lọc và N như lượt gốc; tin cũ giờ ở hạng nào, tin nào mới vào."""
+    from ranking.rank import MatchFilters, cv_input_from_profile, rank
+
+    req, cv = bundle["request"], bundle["cv"]
+    vectors, vec_note = cv_vectors_from_db(conn, req["cv_id"], cv, cache)
     f = req["filters"] or {}
     filters = MatchFilters(tuple(f.get("provinces") or ()), tuple(f.get("work_modes") or ()))
     cv_in = cv_input_from_profile(cv, vectors, getattr(cache, "model", None))
@@ -232,24 +285,104 @@ def rerun(conn, bundle: dict) -> dict:
         if s is None:
             gone = r["job_id"] not in snap.jobs
             why = "tin đã đóng / không còn trong kho" if gone else "ngoài 200 tin đầu hoặc bị lọc"
-        rows.append(
-            {
-                "rank_before": r["rank"],
-                "job_id": r["job_id"],
-                "rank_now": i,
-                "score_now": None if s is None else s.score,
-                "components_now": None if s is None else s.combined.components,
-                "why_missing": why,
-            }
-        )
+        rows.append(_row(r["rank"], f"#{r['job_id']}", r["score"], i, s, why))
     new_in = [
-        {"rank_now": i, "job_id": s.job.id, "title": s.job.title, "score_now": s.score}
+        {"rank_now": i, "label": f"#{s.job.id} {s.job.title}", "score_now": s.score}
         for i, s in enumerate(out.results[:top_n], start=1)
         if s.job.id not in orig
     ]
-    return {"engine_version": cfg.version, "corpus_size": snap.corpus_size,
-            "vectors": vec_note, "notes": list(out.notes), "rows": rows,
-            "new_in_top": new_in}  # fmt: skip
+    return {"vectors": vec_note, "notes": list(out.notes), "rows": rows, "new_in_top": new_in}
+
+
+def rerun_single(conn, bundle, snap, cfg, tax, cache) -> dict:
+    """Chấm 1 JD như api.match_single: tin còn trong kho → score_in_corpus; tin đã đóng hoặc JD
+    người dùng dán → gắn kỹ năng LẠI từ văn bản bằng code hiện tại (prepare_jd), score_external."""
+    from ranking.rank import cv_input_from_profile, signals
+    from ranking.single import prepare_jd, score_external, score_in_corpus, text_from_columns
+    from retrieval.text import Analyzer
+    from skillkit.levels.pipeline import SkillLabeler
+
+    req, cv, job = bundle["request"], bundle["cv"], bundle["job"]
+    vectors, vec_note = cv_vectors_from_db(conn, req["cv_id"], cv, cache)
+    cv_in = cv_input_from_profile(cv, vectors, getattr(cache, "model", None))
+    kw, sem = signals(snap, cv_in)
+    if job["id"] in snap.jobs:
+        scored, how = score_in_corpus(snap, job["id"], cv_in, kw, sem, tax, cfg), "tin trong kho"
+        skills = [slug for slug, _, _ in snap.jobs[job["id"]].skills]
+    else:
+        text = text_from_columns(job["title"], job["description"], job["requirements"],
+                                 job["preferred"], job["jd_text"])  # fmt: skip
+        jd = prepare_jd(text, SkillLabeler.default(), tax, Analyzer())
+        embed = cache.vectors_for_texts if (cache is not None and vectors is not None) else None
+        scored, _ = score_external(snap, jd, cv_in, kw, sem, tax, cfg, embed)
+        how = "gắn kỹ năng lại từ văn bản JD"
+        skills = [slug for slug, _, _ in jd.skills]
+    before = bundle["results"][0] if bundle["results"] else {"rank": 1, "score": None}
+    stored = sorted(s["skill_id"] for s in job["skills"])
+    return {
+        "vectors": vec_note,
+        "notes": [f"JD chấm lại theo: {how}"],
+        "rows": [_row(before["rank"], f"#{job['id']}", before["score"], 1 if scored else None,
+                      scored, None if scored else "không chấm được (thiếu mọi thành phần)")],
+        "new_in_top": [],
+        "jd_skills": {"luc_luu": stored, "bay_gio": sorted(skills),
+                      "them": sorted(set(skills) - set(stored)),
+                      "mat": sorted(set(stored) - set(skills))},
+    }  # fmt: skip
+
+
+def rerun_hr(conn, bundle, snap, cfg, tax, cache) -> dict:
+    """HR xếp hạng: chấm lại đúng các CV của lượt gốc với JD HR đã lưu (rank_hr_candidates)."""
+    from ranking.hr_rank import rank_hr_candidates
+    from ranking.single import prepare_hr_job
+    from retrieval.text import Analyzer
+
+    job = bundle["job"]
+    jd = prepare_hr_job(job, tax, Analyzer())
+    cands, vectors, notes = [], {}, []
+    for r in bundle["results"]:
+        if not r["cv_id"]:
+            continue
+        row = conn.execute(_CV_SQL, (r["cv_id"],)).fetchone()
+        if row is None:
+            notes.append(f"CV hạng {r['rank']} đã bị xóa")
+            continue
+        cand = {"cv_id": str(r["cv_id"]), "target_title": row[0], "years_exp": row[1],
+                "sections": row[4], "skills": row[6]}  # fmt: skip
+        vectors[cand["cv_id"]], _ = cv_vectors_from_db(conn, r["cv_id"], cand, cache)
+        cands.append(cand)
+    embed = cache.vectors_for_texts if cache is not None else None
+    ranked, _ = rank_hr_candidates(snap, jd, cands, tax, vectors=vectors, embed=embed, cfg=cfg,
+                                   vectors_model=getattr(cache, "model", None))  # fmt: skip
+    now = {c.cv_id: c for c in ranked}
+    rows = []
+    for r in bundle["results"]:
+        c = now.get(str(r["cv_id"]))
+        comps = None if c is None else {"K": c.k, "M": c.m, "E": c.e, "X": c.x}
+        rows.append({"rank_before": r["rank"], "label": anon_cv(r["cv_id"]),
+                     "score_before": r["score"], "rank_now": None if c is None else c.rank,
+                     "score_now": None if c is None else c.score_h, "components_now": comps,
+                     "why_missing": None if c else "CV đã bị xóa"})  # fmt: skip
+    vec = sum(v is not None for v in vectors.values())
+    return {"vectors": f"{vec}/{len(cands)} CV có vector", "notes": notes, "rows": rows,
+            "new_in_top": []}  # fmt: skip
+
+
+def _row(rank_before, label, score_before, rank_now, scored, why) -> dict:
+    return {
+        "rank_before": rank_before,
+        "label": label,
+        "score_before": score_before,
+        "rank_now": rank_now,
+        "score_now": None if scored is None else scored.score,
+        "components_now": None if scored is None else scored.combined.components,
+        "why_missing": why,
+    }
+
+
+def anon_cv(cv_id) -> str:
+    """Nhãn ứng viên trong báo cáo: không dùng candidate_label (HR có thể đặt bằng tên thật)."""
+    return "c-" + hashlib.sha256(str(cv_id).encode()).hexdigest()[:6] if cv_id else "—"
 
 
 def to_markdown(b: dict) -> str:
@@ -277,12 +410,25 @@ def to_markdown(b: dict) -> str:
             f"{len(cv['skills'])} kỹ năng",
             f"- Kỹ năng CV: {skills or '—'}",
         ]
-    lines += ["", "| Hạng | Tin | H | K | M | E | X | Khớp / thiếu | Giải thích |",
-              "|---|---|---|---|---|---|---|---|---|"]  # fmt: skip
+    job = b.get("job")
+    if job:
+        lv = [s["level"] for s in job["skills"]]
+        lines.append(
+            f"- JD #{job['id']} “{job['title']}” · nguồn {job['origin']} · {job['status']} · "
+            f"{lv.count('required')} kỹ năng bắt buộc, {lv.count('preferred')} ưu tiên · "
+            f"{num(job['years_exp_min'], 1)} năm"
+        )
+    hr = req["kind"] == "hr_rank"
+    lines += ["", f"| Hạng | {'Ứng viên' if hr else 'Tin'} | H | K | M | E | X | Khớp / thiếu | "
+                  "Giải thích |", "|---|---|---|---|---|---|---|---|---|"]  # fmt: skip
     for r in res:
         gap = r["gap"] or {}
-        title = f"#{r['job_id']} {r['title'] or '—'} ({r['company'] or '—'})"
-        if r["job_status"] and r["job_status"] != "open":
+        if hr:
+            title = (f"{anon_cv(r['cv_id'])} ({r['cv_skills']} kỹ năng, "
+                     f"{num(r['cv_years'], 1)} năm)")  # fmt: skip
+        else:
+            title = f"#{r['job_id']} {r['title'] or '—'} ({r['company'] or '—'})"
+        if not hr and r["job_status"] and r["job_status"] != "open":
             title += f" [{r['job_status']}]"
         lines.append(
             f"| {r['rank']} | {title} | {num(r['score'], 1)} | {num(r['K'])} | {num(r['M'])} | "
@@ -300,20 +446,24 @@ def to_markdown(b: dict) -> str:
     elif rr:
         lines += ["", f"**Chấm lại {date.today():%d/%m} bằng `{rr['engine_version']}`** "
                       f"(kho {rr['corpus_size']} tin, vector CV: {rr['vectors']})", "",
-                  "| Hạng lúc UAT | Tin | Hạng bây giờ | H bây giờ | Ghi chú |",
-                  "|---|---|---|---|---|"]  # fmt: skip
+                  "| Hạng lúc UAT | Mục | H lúc UAT | Hạng bây giờ | H bây giờ | Ghi chú |",
+                  "|---|---|---|---|---|---|"]  # fmt: skip
         for x in rr["rows"]:
             lines.append(
-                f"| {x['rank_before']} | #{x['job_id']} | {x['rank_now'] or '—'} | "
-                f"{num(x['score_now'], 1)} | {x['why_missing'] or ''} |"
+                f"| {x['rank_before']} | {x['label']} | {num(x.get('score_before'), 1)} | "
+                f"{x['rank_now'] or '—'} | {num(x['score_now'], 1)} | {x['why_missing'] or ''} |"
             )
         if rr["new_in_top"]:
             lines.append("")
             lines.append(
-                "Tin mới vào Top N: "
-                + "; ".join(
-                    f"{x['rank_now']}. #{x['job_id']} {x['title']}" for x in rr["new_in_top"]
-                )
+                "Mới vào Top N: "
+                + "; ".join(f"{x['rank_now']}. {x['label']}" for x in rr["new_in_top"])
+            )
+        js = rr.get("jd_skills")
+        if js and (js["them"] or js["mat"]):
+            lines.append(
+                f"- Kỹ năng JD đổi so với lúc chấm: thêm {', '.join(js['them']) or '—'}; "
+                f"mất {', '.join(js['mat']) or '—'}"
             )
         for n in rr["notes"]:
             lines.append(f"- {n}")

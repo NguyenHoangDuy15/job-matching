@@ -24,8 +24,14 @@ uv run python scripts/uat_repro.py feedback --since "2026-12-22 09:00"   # lư�
 ```
 
 `show` ghi `data/uat/req_<id>.json` (đầy đủ, chỉ ở máy) và `req_<id>.md` (dán vào issue: không có
-email, mã người dùng, văn bản CV hay góp ý tự do). `--rerun` cho biết lỗi còn không với code và kho tin
-hiện tại: tin đã đóng, hạng đổi, tin mới vào Top N.
+email, mã người dùng, văn bản CV hay góp ý tự do). `--rerun` chấm lại bằng code và kho tin hiện tại, đúng
+đường API của loại lượt chấm, để biết lỗi còn không:
+
+| Loại lượt | Chấm lại thế nào | Cho biết |
+|---|---|---|
+| Việc phù hợp (Top N) | cùng CV, bộ lọc, N | hạng mới của từng tin cũ, tin đã đóng, tin mới vào Top N |
+| Chấm 1 JD | tin còn mở: như Top N; tin đã đóng / JD dán: gắn kỹ năng lại từ văn bản JD | điểm mới, kỹ năng JD thêm / mất so với lúc chấm |
+| HR xếp hạng | đúng các CV của lượt gốc với JD HR đã lưu | hạng và điểm mới của từng ứng viên (nhãn ẩn danh `c-xxxxxx`) |
 
 Tạo issue bằng mẫu **"UAT: lỗi matching / giải thích AI"** và dán đoạn `req_<id>.md` vào mục "Gói tái hiện".
 Lỗi được coi là "có bước tái hiện" (điều kiện xong của S8-D02) khi issue có gói tái hiện **hoặc** ghi rõ
