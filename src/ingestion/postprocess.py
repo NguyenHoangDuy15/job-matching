@@ -118,7 +118,17 @@ def _update_families(conn, ids: list[int]) -> int:
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
         _log(f"  ✗ gắn nhóm nghề lỗi: {exc!r}")
+        _gha_warning(f"gắn nhóm nghề lỗi: {exc!r}")
         return 0
+
+
+def _gha_warning(msg: str) -> None:
+    """Bước phụ lỗi không làm hỏng cả lượt chạy, nhưng phải hiện trên trang GitHub Actions (bug
+    nhóm nghề S5-D02 nằm im 2 tuần vì workflow vẫn báo xanh)."""
+    import os
+
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::warning::{msg}", flush=True)
 
 
 def embed(store) -> bool:

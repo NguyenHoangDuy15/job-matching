@@ -65,3 +65,58 @@ def test_generic_title_uses_required_skills():
 def test_frontend_backend_tie_is_fullstack():
     assert from_skills(["react", "java"]) == "fullstack"
     assert from_skills([]) is None
+
+
+# ---- update_families: câu SQL thật (bug '{}' trong str.format, phát hiện 07/12/2026) ----------
+class _Conn:
+    """Kết nối giả: ghi lại câu SQL + tham số, trả các dòng (id, tiêu đề, nhóm cũ, kỹ năng)."""
+
+    def __init__(self, rows):
+        self.rows, self.sql, self.params, self.updates = rows, None, None, []
+
+    def execute(self, sql, params=None):
+        self.sql, self.params = sql, params
+        return self
+
+    def fetchall(self):
+        return self.rows
+
+    def cursor(self):
+        conn = self
+
+        class _Cur:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def executemany(self, sql, seq):
+                conn.updates += list(seq)
+
+        return _Cur()
+
+
+def test_update_families_builds_valid_sql_and_writes_changes():
+    from ingestion.job_family import OTHER, load_rules, update_families
+
+    ids = load_rules().ids
+    conn = _Conn([
+        (1, "Backend Developer (Java)", OTHER, ["java"]),            # đổi: Khác → Backend
+        (2, "Mobile Developer", ids["mobile"], ["kotlin"]),          # giữ nguyên
+        (3, "Chuyên viên phần mềm", OTHER, ["java", "spring_boot"]),  # tiêu đề chung → kỹ năng
+    ])  # fmt: skip
+    n = update_families(conn, [1, 2, 3])
+    assert "'{}'" in conn.sql and "{where}" not in conn.sql  # mảng rỗng Postgres, đã điền where
+    assert "j.id = any(%(ids)s) or j.job_family_id is null" in conn.sql
+    assert conn.params == {"ids": [1, 2, 3]}
+    assert n == len(conn.updates) and (ids["backend"], 1) in conn.updates
+    assert all(jid != 2 for _, jid in conn.updates)
+
+
+def test_update_families_missing_only():
+    from ingestion.job_family import update_families
+
+    conn = _Conn([])
+    assert update_families(conn) == 0
+    assert "j.job_family_id is null" in conn.sql and "any(" not in conn.sql
