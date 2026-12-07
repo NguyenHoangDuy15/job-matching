@@ -79,9 +79,12 @@ def infer_job_family(
     return OTHER, "other"
 
 
+# Chuỗi này đi qua str.format(where=…): mảng rỗng của Postgres phải viết '{{}}' (ra '{}').
+# Bản cũ viết '{}' nên format() ném IndexError ở MỌI lượt crawl / post-ingest từ S5-D02 (phát
+# hiện 07/12/2026): nhóm nghề không được suy lại sau khi gắn kỹ năng.
 _FAMILY_SQL = """
 select j.id, j.title, j.job_family_id,
-       coalesce(array_agg(s.slug) filter (where js.level = 'required'), '{}')
+       coalesce(array_agg(s.slug) filter (where js.level = 'required'), '{{}}')
   from core.jobs j
   left join core.job_skills js on js.job_id = j.id
   left join ref.skills s on s.id = js.skill_id
