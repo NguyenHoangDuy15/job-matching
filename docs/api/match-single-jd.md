@@ -75,7 +75,7 @@ Gửi đúng **một** trong `job_public_id`, `jd_text`, `file`.
   },
   "warnings": [{"code": "components_dropped", "missing": ["X"],
                 "message_vi": "Điểm chỉ dựa trên 3/4 thành phần, trọng số đã chia lại (tổng vẫn bằng 1)."}],
-  "engine_version": "ranker-v1.1",
+  "engine_version": "ranker-v1.3",
   "corpus_size": 1624,
   "latency_ms": 640,
   "scored_at": "2026-11-30T15:02:11+07:00",

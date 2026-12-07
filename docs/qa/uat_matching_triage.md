@@ -46,7 +46,7 @@ Một lỗi gặp ở ≥ 3 người tham gia thì nâng một mức.
 | Loại lỗi | Chỗ sửa | Kiểm hồi quy |
 |---|---|---|
 | Bỏ sót / gắn sai kỹ năng (CV hoặc JD) | `config/skills.yaml` (alias), `src/skillkit/` | `regress_matching.py` (F1) |
-| Thứ tự xếp hạng, tin khác nghề lên cao | `config/ranker.yaml`, `src/ranking/` | `regress_matching.py --db` (nDCG@10, P@10) |
+| Thứ tự xếp hạng, tin khác nghề lên cao | `config/ranker_config.yaml`, `src/ranking/` | `regress_matching.py --db` (nDCG@10, P@10) |
 | Giải thích bịa / nói quá / sai giọng | `src/explain/prompt.py`, `guard.py`, `config/explain.yaml` | `regress_matching.py` (Guard 90/90) + `eval_explain.py real-run` |
 | 503 khi máy thức dậy | gọi `/health` trước buổi; UptimeRobot (S7-T05) | — |
 
