@@ -472,7 +472,7 @@ def hr_data(env: dict, http: httpx.Client, hr: Session, state: dict) -> None:
     if not hs.get("ranked") and p.get("parsed_count"):
         out = hr.call("/match/hr-rank", {"job_id": job_id})
         hs["ranked"] = True
-        n = len(out.get("results") or out.get("candidates") or [])
+        n = out.get("ranked_count", 0)  # API trả số đã xếp hạng (danh sách: api.hr_ranked_top)
         step(f"HR: chấm xếp hạng ứng viên → {n} ứng viên")
 
 
@@ -555,6 +555,11 @@ def check(env: dict) -> int:
                     cvs = s.select("v_my_cvs", {"select": "parse_status,profile_confirmed_at"})
                     done = sum(bool(c["profile_confirmed_at"]) for c in cvs)
                     extra = f" · {len(cvs)} CV, đã xác nhận {done}"
+                elif role == "hr":
+                    jobs = s.select("v_hr_my_jobs", {"select": "id,title,status"})
+                    ranked = s.select("v_hr_ranked_candidates", {"select": "job_id"})
+                    extra = f" · {len(jobs)} JD, {len(ranked)} ứng viên đã xếp hạng"
+                    ok &= bool(jobs) and bool(ranked)
                 print(
                     f"✓ {role:6} {acc['email']:26} role={prof.get('role')} "
                     f"status={prof.get('status')}{extra}"
