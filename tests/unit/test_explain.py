@@ -436,3 +436,48 @@ def test_example_in_prompt_does_not_teach_overclaim():
 
     assert not _OVERCLAIM.search(EXAMPLE_OUT["fit"])
     assert not _OVERCLAIM.search(EXAMPLE_OUT_HR["fit"])
+
+
+# ---- S8: ca HR điểm thấp (explain-v9) --------------------------------------------------------
+def test_trim_prefers_hard_skills_over_soft_skills():
+    """Kỹ năng mềm có % thị trường cao không được chiếm hết chỗ của kỹ năng chuyên môn."""
+    rows = [
+        Row("communication", "Giao tiếp", "required", "missing", market_pct=60),
+        Row("english", "Tiếng Anh", "required", "missing", market_pct=55),
+        Row("scala", "Scala", "required", "missing", market_pct=3),
+        Row("csharp", "C#", "required", "missing", market_pct=12),
+    ]
+    t = trim(TABLE.__class__("x", 50, None, None, tuple(rows)), {"missing": 2})
+    assert [r.id for r in t.rows] == ["csharp", "scala"]
+
+
+ALL_MISSING_GAP = {
+    "items": [
+        item("communication", "Giao tiếp", "required", "missing"),
+        item("english", "Tiếng Anh", "required", "missing"),
+    ]
+}
+
+
+@pytest.mark.parametrize(("fit", "bad"), [
+    ("Ứng viên có 4,5 năm kinh nghiệm, đủ mức 2 năm tin yêu cầu.", True),
+    ("Ứng viên có 4,5 năm, nhưng CV chưa thể hiện kỹ năng bắt buộc nào của tin.", False),
+    ("Ứng viên chưa hợp lắm vì phần lớn kỹ năng bắt buộc CV chưa thể hiện.", False),
+])  # fmt: skip
+def test_no_match_must_be_stated(fit, bad):
+    t = build_table(ALL_MISSING_GAP, job_title="PM", score=67, cv_years=4.5, required_years=2)
+    out = {"fit": fit, "improve": "Giao tiếp là kỹ năng bắt buộc mà CV chưa thể hiện.",
+           "mentions": [{"skill_id": "communication", "claim": "missing"}]}  # fmt: skip
+    assert ("no_match_unstated" in codes(out, t)) is bad
+
+
+@pytest.mark.parametrize(("fit", "flag"), [
+    ("CV có bằng chứng dùng Java, nhưng CV chưa thể hiện Kafka.", False),
+    ("CV có bằng chứng dùng Java. Kafka là kỹ năng ưu tiên mà CV chưa thể hiện.", False),
+    ("CV có bằng chứng dùng Java và Kafka.", True),                       # nhận vơ: vẫn chặn
+    ("CV chưa thể hiện rõ Kafka.", True),                                 # tên nhóm khác: vẫn chặn
+    ("CV chưa thể hiện Spring Boot nhưng có bằng chứng dùng Kafka.", True),  # "có" chen giữa
+])  # fmt: skip
+def test_missing_skill_named_negatively_in_fit(fit, flag):
+    out = dict(GOOD, fit=fit)
+    assert ("missing_in_fit" in codes(out)) is flag

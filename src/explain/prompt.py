@@ -53,7 +53,10 @@ Quy tắc bắt buộc:
 12. Bảng còn kỹ năng bắt buộc nhóm "CV chưa thể hiện" thì KHÔNG viết CV "đáp ứng" / "đúng" các
    kỹ năng hay yêu cầu của vị trí (người đọc sẽ tưởng đã đủ). Viết kỹ năng đó "là kỹ năng bắt buộc
    của tin". Số năm thì vẫn được viết "đủ mức / đáp ứng mức N năm". KHÔNG kéo tên kỹ năng còn thiếu
-   vào fit để cân lại: phần thiếu đã nằm ở improve."""
+   vào fit để cân lại: phần thiếu đã nằm ở improve.
+13. Bảng không có kỹ năng nào nhóm "có bằng chứng" hoặc "chưa thể hiện rõ" (chỉ có "CV chưa thể
+   hiện"): fit PHẢI nói CV chưa thể hiện kỹ năng bắt buộc nào của tin, kể cả khi "muc_do_phu_hop"
+   là trung bình (điểm đến từ số năm, từ khóa) — không chỉ nói số năm."""
 
 # Bản cho nhà tuyển dụng (trang ứng viên HR, S7-D03): cùng luật chống bịa, đổi người đọc và việc
 # nên làm (hỏi thêm khi phỏng vấn thay vì sửa CV). Guard cấm chữ "bạn" ở bản này.
@@ -90,7 +93,10 @@ Quy tắc bắt buộc:
 12. Bảng còn kỹ năng bắt buộc nhóm "CV chưa thể hiện" thì KHÔNG viết ứng viên "đáp ứng" / "đúng"
    các kỹ năng hay yêu cầu của vị trí (người đọc sẽ tưởng đã đủ). Viết kỹ năng đó "là kỹ năng bắt
    buộc của tin". Số năm thì vẫn được viết "đủ mức / đáp ứng mức N năm". KHÔNG kéo tên kỹ năng còn
-   thiếu vào fit để cân lại: phần thiếu đã nằm ở improve."""
+   thiếu vào fit để cân lại: phần thiếu đã nằm ở improve.
+13. Bảng không có kỹ năng nào nhóm "có bằng chứng" hoặc "chưa thể hiện rõ" (chỉ có "CV chưa thể
+   hiện"): fit PHẢI nói CV chưa thể hiện kỹ năng bắt buộc nào của tin, kể cả khi "muc_do_phu_hop"
+   là trung bình (điểm đến từ số năm, từ khóa) — không chỉ nói số năm."""
 
 EXAMPLE_TABLE = {
     "vi_tri": "Backend Developer (Java)",
