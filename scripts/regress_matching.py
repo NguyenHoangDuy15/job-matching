@@ -4,7 +4,7 @@
     uv run python scripts/regress_matching.py --db    # + nDCG@10 / P@10 (DB chỉ đọc + Workers AI)
     uv run python scripts/regress_matching.py --skip-unit
 
-So từng chỉ số với mốc đã chốt trong docs/eval/v2_numbers.json (báo cáo đánh giá v2):
+So từng chỉ số với mốc đã chốt trong docs/eval/final_numbers.json (báo cáo đánh giá cuối):
   f1      F1 gắn kỹ năng tập dev 50 JD và tập test giữ kín 50 JD     tụt quá TOL_F1   → FAIL
   guard   90 câu giải thích bị sửa có chủ ý, Guard phải bắt hết       thiếu 1 câu      → FAIL
   ndcg    nDCG@10 và P@10 hybrid trên nửa test 15 CV (--db)           tụt quá TOL_NDCG → FAIL
@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
-BASELINE = ROOT / "docs" / "eval" / "v2_numbers.json"
+BASELINE = ROOT / "docs" / "eval" / "final_numbers.json"  # ranker-v1.3; trước 07/12: v2_numbers
 OUT = ROOT / "data" / "eval" / "regress"
 TOL_F1 = 0.005  # ~2–3 thẻ trên ~900 thẻ chuẩn: sửa alias có thể đổi vài thẻ, không hơn
 TOL_NDCG = 0.01  # nDCG trên 15 CV dao động theo kho tin mở; KTC 95% rộng ±0,04

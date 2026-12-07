@@ -28,6 +28,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
@@ -63,7 +65,14 @@ COLD_START = {
     "docker01_after_s": [51, 53],
 }
 # Ngưỡng AC dùng cho cột "Đạt?" của bảng tóm tắt.
-AC = {"f1": 0.80, "p95_ms": 3000, "fabricated": 0, "uat_seekers": 8, "uat_hr": 2}
+AC = {
+    "f1": 0.80,
+    "p95_ms": 3000,
+    "jd_parse_ms": 10000,
+    "fabricated": 0,
+    "uat_seekers": 8,
+    "uat_hr": 2,
+}
 MATCH_EPS = ("POST /match/jobs", "POST /match/single-jd", "POST /match/hr-rank")
 ENDPOINT_VI = {
     "POST /match/jobs": "Việc phù hợp (Top N)",
@@ -72,8 +81,21 @@ ENDPOINT_VI = {
     "POST /explain": "Giải thích AI",
     "POST /cv/parse": "Đọc CV",
     "POST /jd/parse": "HR đọc JD",
+    "POST /hr/cv-batches/{batch_id}/process": "HR gửi lô CV đi đọc",
 }
 UAT_FIELDS = ("seekers", "hr", "sessions", "satisfaction", "bugs")
+
+
+def systems(nd: dict) -> list[tuple[str, str]]:
+    """SYSTEMS của báo cáo v2, riêng hệ hybrid mang phiên bản ranker đã đo (v1.2 → v1.3…)."""
+    v = nd["ranker"].removeprefix("ranker-")
+    return [(s, f"Hybrid {v}" if s == "hybrid" else name) for s, name in SYSTEMS]
+
+
+def _skill_floor(ranker: str) -> dict | None:
+    """Sàn kỹ năng của config/ranker_config.yaml nếu đúng phiên bản đã đo nDCG."""
+    cfg = yaml.safe_load((ROOT / "config" / "ranker_config.yaml").read_text(encoding="utf-8"))
+    return cfg.get("skill_floor") if cfg.get("version") == ranker else None
 
 
 # ---------------------------------------------------------------- collect
@@ -185,10 +207,12 @@ def cmd_collect(args) -> int:
     if not args.db and "prod" not in old:
         print("chưa có số production: chạy với --db")
         return 2
+    nd = collect_ndcg(Path(args.ndcg_v1))
+    nd["skill_floor"] = _skill_floor(nd["ranker"])
     out = {
         "as_of": date.today().isoformat(),
         "f1": collect_f1(),
-        "ndcg": collect_ndcg(Path(args.ndcg_v1)),
+        "ndcg": nd,
         "explain": {"seeker": _explain_run("explain-v7"), "hr": _explain_run("explain-v7-hr")},
         "guard": collect_control(),
         "prod": collect_prod(args.since) if args.db else old["prod"],
@@ -395,7 +419,14 @@ def render_doc(n: dict) -> str:  # noqa: C901 — một hàm dựng cả báo c�
     a(
         "620 cặp CV–JD gán nhãn mức phù hợp 0–3 (EN-04), 30 CV chia đôi dev/test theo CV; số dưới "
         f"đây là nửa test (15 CV). Trọng số {nd['ranker']}: K {vn(w['K'], 2)} · M {vn(w['M'], 2)} "
-        f"· E {vn(w['E'], 2)} · X {vn(w['X'], 2)}. P@10 = tỷ lệ tin trong Top 10 có nhãn ≥ 2. "
+        f"· E {vn(w['E'], 2)} · X {vn(w['X'], 2)}"
+        + (
+            f"; sàn kỹ năng: tin CV khớp dưới {round(100 * sf['min_m'])}% kỹ năng (M < "
+            f"{vn(sf['min_m'], 1)}) bị trừ {sf['penalty']} điểm"
+            if (sf := nd.get("skill_floor"))
+            else ""
+        )
+        + ". P@10 = tỷ lệ tin trong Top 10 có nhãn ≥ 2. "
         "Khoảng tin cậy 95% bằng bootstrap theo CV, p của phép kiểm hoán vị ghép cặp."
     )
     a("")
@@ -405,7 +436,7 @@ def render_doc(n: dict) -> str:  # noqa: C901 — một hàm dựng cả báo c�
     a("")
     a("| Hệ | nDCG@10 [KTC 95%] | P@10 [KTC 95%] | Người: xếp đúng thứ tự |")
     a("|---|---|---|---|")
-    for s, name in SYSTEMS:
+    for s, name in systems(nd):
         r = t[s]
         b = "**" if s == "hybrid" else ""
         a(
@@ -453,6 +484,15 @@ def render_doc(n: dict) -> str:  # noqa: C901 — một hàm dựng cả báo c�
             f"{ms(r['p95'])} | {ms(r['max'])} |"
         )
     a("")
+    jd = D["lat"].get("POST /jd/parse")
+    if jd and jd["p95"] > AC["jd_parse_ms"]:
+        a(
+            f"HR đọc JD: p95 {ms(jd['p95'])} trên {jd['n']} lượt, vượt AC ≤ "
+            f"{AC['jd_parse_ms'] // 1000} s của S5-D03 (đo local p95 44 ms, chưa gồm Tầng 3). "
+            "Cần tách thời gian máy thức dậy và Tầng 3 (LLM) bằng `scripts/bench_jd_parse.py` "
+            "trên Render."
+        )
+        a("")
     if D["match_total"]:
         a(
             f"Lượt chấm (Top N, Chấm 1 JD, HR xếp hạng): {D['match_ok']}/{D['match_total']} trả "
@@ -580,8 +620,11 @@ def render_doc(n: dict) -> str:  # noqa: C901 — một hàm dựng cả báo c�
     )
     a(
         "- **Tin khác nghề trong Top 10.** Với M có trọng số 0 và K, E dạng phân vị bão hòa ở "
-        "nhóm đầu, một CV Mobile có thể nhận tin Fullstack / IT chung ở hạng 3–10 "
-        "(`uat_repro.py`, 03/12). nDCG trung bình không lộ ra trường hợp này."
+        "nhóm đầu, ranker-v1.2 đưa tin Fullstack / IT chung vào hạng 3–10 của một CV Mobile "
+        "(`uat_repro.py`, 03/12); nDCG trung bình không lộ ra. ranker-v1.3 thêm sàn kỹ năng: "
+        "trên 7 CV thật số tin M < 0,2 trong Top 10 giảm 17 → 0 "
+        "(`reports/s8_ranker_v13_san_ky_nang.md`). Còn lại: tin khớp 20–30% kỹ năng không bị "
+        "trừ, tin không ghi kỹ năng (M không xác định) cũng không."
     )
     a(
         "- **Recall gắn kỹ năng ~0,73.** Kỹ năng ngoài từ điển và cách viết lạ bị bỏ sót; khoảng "
@@ -640,7 +683,7 @@ def render_svgs(n: dict) -> dict[str, str]:
         "nDCG@10 trên nửa test (15 CV), vạch = khoảng tin cậy 95%",
         [
             (name, nd["test"][s]["ndcg"], tuple(nd["test"][s]["ndcg_ci"]), s == "hybrid")
-            for s, name in SYSTEMS
+            for s, name in systems(nd)
         ],
         0.60,
         0.90,
@@ -650,7 +693,7 @@ def render_svgs(n: dict) -> dict[str, str]:
         "P@10 trên nửa test (15 CV), vạch = khoảng tin cậy 95%",
         [
             (name, nd["test"][s]["p"], tuple(nd["test"][s]["p_ci"]), s == "hybrid")
-            for s, name in SYSTEMS
+            for s, name in systems(nd)
         ],  # fmt: skip
         0.40,
         0.90,

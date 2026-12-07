@@ -6,7 +6,7 @@ Hệ thống gợi ý việc làm IT hai chiều cho thị trường Việt Nam:
 - **Nhà tuyển dụng (HR)** đăng JD (hệ thống đọc JD và gợi ý kỹ năng), tải lô CV ứng viên và nhận danh sách **xếp hạng ứng viên** cho từng tin.
 - **Quản trị viên** duyệt HR, quản lý người dùng, nguồn crawl và hàng đợi tin nghi trùng.
 
-Kết quả giải thích được và được đo trên bộ nhãn riêng: F1 gắn kỹ năng 0,832, nDCG@10 xếp hạng 0,831, 0 kỹ năng bịa trong giải thích AI. Chi tiết: [`docs/eval/bao_cao_danh_gia_v2.md`](docs/eval/bao_cao_danh_gia_v2.md).
+Kết quả giải thích được và được đo trên bộ nhãn riêng: F1 gắn kỹ năng 0,832, nDCG@10 xếp hạng 0,838 (ranker-v1.3), 0 kỹ năng bịa trong giải thích AI. Chi tiết: [`docs/eval/bao_cao_danh_gia_cuoi.md`](docs/eval/bao_cao_danh_gia_cuoi.md).
 
 | Thành viên        | Vai trò                         |
 | ----------------- | ------------------------------- |
@@ -84,7 +84,7 @@ flowchart LR
 |---|---|---|---|
 | Web (3 vai trò, trang admin) | Cloudflare Workers | `apps/web/` | `apps/web/README.md` |
 | API matching, đọc CV / JD, giải thích | Render Free (0,1 CPU, ngủ sau 15 phút) | `src/api/`, `Dockerfile` | `docs/deploy/cv-api.md`, `docs/api/*.md` |
-| Cơ sở dữ liệu, đăng nhập, file CV | Supabase | `db/migrations/0001–0047`, `db/seed/` | `db/tests/rls_test.sql`, `rls_matrix_test.sql` |
+| Cơ sở dữ liệu, đăng nhập, file CV | Supabase | `db/migrations/0001–0048`, `db/seed/` | `db/tests/rls_test.sql`, `rls_matrix_test.sql` |
 | Crawl + chuẩn hóa + khử trùng | GitHub Actions, runner Windows (TopCV) | `src/ingestion/` | `docs/architecture/ingestion.md`, `docs/runbook/dedup.md` |
 | Gắn kỹ năng + mức, vector tin | GitHub Actions (`post-ingest`) | `src/skillkit/`, `src/embedding/` | `docs/adr/004-embedding.md` |
 | Đọc lô CV của HR, dọn CV quá hạn | GitHub Actions + pgmq | `src/batch/`, `scripts/run_cv_*_worker.py` | `docs/deploy/cv-parse-worker.md`, `cv-cleanup.md` |
@@ -139,7 +139,7 @@ flowchart TD
 
 | Chủ đề | File |
 |---|---|
-| Đánh giá (F1, nDCG@10, P@10, độ trễ, chi phí) | `docs/eval/bao_cao_danh_gia_v2.md` |
+| Đánh giá (F1, nDCG@10, P@10, độ trễ, chi phí) | `docs/eval/bao_cao_danh_gia_cuoi.md` (bản trước: `bao_cao_danh_gia_v2.md`) |
 | Hợp đồng API | `docs/api/` (Top N, chấm 1 JD, HR xếp hạng, đọc JD, giải thích) |
 | Triển khai từng thành phần | `docs/deploy/` |
 | Luồng thu thập tin, khử trùng | `docs/architecture/ingestion.md`, `docs/runbook/dedup.md` |
