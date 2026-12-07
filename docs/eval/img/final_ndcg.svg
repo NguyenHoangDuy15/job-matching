@@ -11,12 +11,12 @@
 <line x1="321.1" x2="487.0" y1="76" y2="76" stroke="#8c8c8c" stroke-width="2.5"/>
 <circle cx="409.9" cy="76" r="6" fill="#8c8c8c"/><text x="409.9" y="65" text-anchor="middle" fill="#111" font-size="12">0,717</text>
 <text x="20" y="120" fill="#111">Vector-only (E)</text>
-<line x1="470.3" x2="607.7" y1="116" y2="116" stroke="#8c8c8c" stroke-width="2.5"/>
-<circle cx="538.8" cy="116" r="6" fill="#8c8c8c"/><text x="538.8" y="105" text-anchor="middle" fill="#111" font-size="12">0,801</text>
+<line x1="472.4" x2="609.0" y1="116" y2="116" stroke="#8c8c8c" stroke-width="2.5"/>
+<circle cx="541.4" cy="116" r="6" fill="#8c8c8c"/><text x="541.4" y="105" text-anchor="middle" fill="#111" font-size="12">0,803</text>
 <text x="20" y="160" fill="#111">Hybrid v1.1</text>
 <line x1="342.4" x2="506.2" y1="156" y2="156" stroke="#8c8c8c" stroke-width="2.5"/>
 <circle cx="416.6" cy="156" r="6" fill="#8c8c8c"/><text x="416.6" y="145" text-anchor="middle" fill="#111" font-size="12">0,722</text>
-<text x="20" y="200" fill="#111" font-weight="bold">Hybrid v1.2</text>
-<line x1="525.8" x2="642.3" y1="196" y2="196" stroke="#1f6feb" stroke-width="2.5"/>
-<circle cx="584.5" cy="196" r="6" fill="#1f6feb"/><text x="584.5" y="185" text-anchor="middle" fill="#111" font-size="12">0,831</text>
+<text x="20" y="200" fill="#111" font-weight="bold">Hybrid v1.3</text>
+<line x1="534.4" x2="653.8" y1="196" y2="196" stroke="#1f6feb" stroke-width="2.5"/>
+<circle cx="595.1" cy="196" r="6" fill="#1f6feb"/><text x="595.1" y="185" text-anchor="middle" fill="#111" font-size="12">0,838</text>
 </svg>

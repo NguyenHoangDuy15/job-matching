@@ -1,5 +1,5 @@
 {
- "as_of": "2026-12-03",
+ "as_of": "2026-12-07",
  "f1": {
   "source": "reports/eval_extraction_s7d05_sau_kt.json",
   "model_version": "dict-eb598164+rules-v1-eb5abe00+jev_local_v1",
@@ -52,7 +52,7 @@
   }
  },
  "ndcg": {
-  "ranker": "ranker-v1.2",
+  "ranker": "ranker-v1.3",
   "weights": {
    "K": 0.25,
    "M": 0.0,
@@ -73,15 +73,15 @@
     ]
    },
    "vector": {
-    "ndcg": 0.8014,
+    "ndcg": 0.8031,
     "ndcg_ci": [
-     0.7567,
-     0.8463
+     0.7581,
+     0.8472
     ],
-    "p": 0.7133,
+    "p": 0.72,
     "p_ci": [
-     0.6,
-     0.8133
+     0.6067,
+     0.82
     ]
    },
    "hybrid_v11": {
@@ -97,37 +97,37 @@
     ]
    },
    "hybrid": {
-    "ndcg": 0.8312,
+    "ndcg": 0.8381,
     "ndcg_ci": [
-     0.7929,
-     0.8689
+     0.7985,
+     0.8764
     ],
-    "p": 0.7133,
+    "p": 0.7067,
     "p_ci": [
      0.6133,
-     0.8067
+     0.7933
     ]
    }
   },
   "diff": {
    "hybrid-vector": {
-    "d": 0.0299,
-    "p": 0.1123
+    "d": 0.035,
+    "p": 0.0642
    },
    "hybrid-hybrid_v11": {
-    "d": 0.1096,
-    "p": 0.0063
+    "d": 0.1164,
+    "p": 0.0047
    },
    "hybrid-bm25": {
-    "d": 0.114,
-    "p": 0.0019
+    "d": 0.1208,
+    "p": 0.0004
    }
   },
   "human": {
    "bm25": 0.4606,
    "vector": 0.6061,
    "hybrid_v11": 0.5758,
-   "hybrid": 0.6303
+   "hybrid": 0.6242
   },
   "human_pairs": 165,
   "v1_test": {
@@ -142,47 +142,47 @@
     "bm25": 0.7181,
     "vector": 0.8434,
     "hybrid_v11": 0.7048,
-    "hybrid": 0.851
+    "hybrid": 0.8467
    },
    "backend": {
     "cvs": 5,
     "bm25": 0.7553,
     "vector": 0.8653,
     "hybrid_v11": 0.7002,
-    "hybrid": 0.8889
+    "hybrid": 0.8904
    },
    "data_ai": {
     "cvs": 5,
     "bm25": 0.7431,
-    "vector": 0.7787,
+    "vector": 0.7782,
     "hybrid_v11": 0.6943,
-    "hybrid": 0.8367
+    "hybrid": 0.8362
    },
    "frontend": {
     "cvs": 3,
     "bm25": 0.7543,
     "vector": 0.8514,
     "hybrid_v11": 0.8642,
-    "hybrid": 0.8301
+    "hybrid": 0.8305
    },
    "devops": {
     "cvs": 2,
     "bm25": 0.855,
-    "vector": 0.8293,
+    "vector": 0.8286,
     "hybrid_v11": 0.7308,
-    "hybrid": 0.8783
+    "hybrid": 0.8775
    },
    "mobile": {
     "cvs": 2,
     "bm25": 0.9027,
     "vector": 0.7115,
     "hybrid_v11": 0.7742,
-    "hybrid": 0.8185
+    "hybrid": 0.902
    },
    "qa": {
     "cvs": 2,
     "bm25": 0.6748,
-    "vector": 0.8451,
+    "vector": 0.858,
     "hybrid_v11": 0.7672,
     "hybrid": 0.8806
    },
@@ -193,6 +193,10 @@
     "hybrid_v11": 0.9031,
     "hybrid": 0.7344
    }
+  },
+  "skill_floor": {
+   "min_m": 0.2,
+   "penalty": 10
   }
  },
  "explain": {
@@ -229,14 +233,14 @@
  },
  "prod": {
   "from": "2026-11-25",
-  "to": "2026-12-03",
-  "requests": 262,
+  "to": "2026-12-07",
+  "requests": 280,
   "latency": [
    {
     "endpoint": "POST /match/jobs",
-    "n": 48,
-    "p50": 512,
-    "p95": 2196,
+    "n": 49,
+    "p50": 534,
+    "p95": 2192,
     "max": 2535
    },
    {
@@ -248,29 +252,55 @@
    },
    {
     "endpoint": "POST /cv/parse",
-    "n": 2,
-    "p50": 4086,
-    "p95": 5298,
+    "n": 4,
+    "p50": 2772,
+    "p95": 5039,
     "max": 5433
+   },
+   {
+    "endpoint": "POST /jd/parse",
+    "n": 3,
+    "p50": 3864,
+    "p95": 16221,
+    "max": 17594
+   },
+   {
+    "endpoint": "POST /hr/cv-batches/{batch_id}/process",
+    "n": 1,
+    "p50": 1994,
+    "p95": 1994,
+    "max": 1994
+   },
+   {
+    "endpoint": "POST /match/hr-rank",
+    "n": 1,
+    "p50": 1935,
+    "p95": 1935,
+    "max": 1935
    }
   ],
   "status": {
    "POST /cv/parse": {
-    "200": 2,
+    "200": 4,
     "401": 2
    },
    "POST /explain": {
     "401": 1
    },
+   "POST /hr/cv-batches/{batch_id}/process": {
+    "200": 1
+   },
    "POST /jd/parse": {
+    "200": 3,
     "401": 1,
     "404": 1
    },
    "POST /match/hr-rank": {
+    "200": 1,
     "401": 1
    },
    "POST /match/jobs": {
-    "200": 48,
+    "200": 49,
     "401": 6,
     "429": 1,
     "503": 67
@@ -285,19 +315,23 @@
   },
   "llm": {
    "jd_extract": {
-    "calls": 226,
-    "hits": 321,
-    "tokens_in": 686376,
-    "tokens_out": 20969,
-    "cost_usd": 0.25614,
-    "days": 3
+    "calls": 279,
+    "hits": 951,
+    "tokens_in": 852227,
+    "tokens_out": 27277,
+    "cost_usd": 0.317347,
+    "days": 7
    }
   },
   "feedback": {},
   "match_requests": {
+   "hr_rank": {
+    "n": 1,
+    "users": 1
+   },
    "seeker_topn": {
-    "n": 48,
-    "users": 4
+    "n": 49,
+    "users": 5
    }
   }
  },

@@ -54,10 +54,11 @@ Mọi PR sửa lỗi UAT phải ghi kết quả `regress_matching.py` trong mô 
 
 ## 5. Rủi ro đã biết trước buổi UAT
 
-- **Tin khác nghề vào Top 10 (ranker-v1.2).** Chấm lại một CV Mobile có thật (03/12): "Fullstack Developer",
-  "IT Executive" vào hạng 3–10, khớp kỹ năng (M) chỉ 0,08–0,16, trong khi tin Senior Android tụt xuống
-  hạng 128. Nguyên nhân: K và E dạng phân vị đều ≈ 0,99 ở nhóm đầu, M có trọng số 0 nên thứ tự do chênh
-  lệch E rất nhỏ quyết định. nDCG@10 trên 30 CV vẫn 0,831 nhưng người dùng sẽ thấy ngay. Nếu UAT gặp,
-  đây là lỗi mức cao.
+- **Tin khác nghề vào Top 10: đã sửa ở ranker-v1.3 (#775).** Với ranker-v1.2, một CV Mobile thật
+  (03/12) nhận "Fullstack Developer", "IT Executive" ở hạng 3–10 với M chỉ 0,08–0,16, còn tin Senior
+  Android tụt xuống hạng 128. v1.3 trừ 10 điểm tin khớp dưới 20% kỹ năng: trên 7 CV thật số tin như
+  vậy trong Top 10 giảm 17 → 0, nDCG@10 test 0,831 → 0,838 (`reports/s8_ranker_v13_san_ky_nang.md`).
+  Còn có thể gặp: tin khớp 20–30% kỹ năng (ví dụ "Backend .NET" M 0,26 trong Top 10 CV Mobile), tin
+  không ghi kỹ năng (M không xác định nên không bị trừ). Gặp ở hạng 1–3 thì xếp mức cao.
 - Giải thích nói quá ở phần "hợp" (S7-D06, 2/20 mẫu).
 - Máy thức dậy ~25–40 s, API trả 503 `engine_warming` trong lúc đó.

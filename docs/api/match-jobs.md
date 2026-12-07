@@ -74,10 +74,13 @@ Top N với DB ngay lúc trả.
 | `explanation` | Một dòng giải thích ngắn |
 | `request_id` | Id lượt chấm trong `app.match_requests`. `null` nếu ghi lịch sử lỗi (kết quả vẫn dùng được) |
 
-Công thức (ranker-v1.2, S6-D05): `H = 100 × (0,25 K + 0,65 E + 0,10 X)` chỉ trên thành phần xác
-định (`config/ranker_config.yaml`). M (khớp kỹ năng) vẫn tính và trả trong `components`, kỹ năng
-khớp / thiếu vẫn hiện, nhưng trọng số 0 nên không cộng vào H (`weights_used` không có M); lý do và
-số trước/sau: `reports/en06_weights.md`. Trước v1.2: `0,25 K + 0,35 M + 0,30 E + 0,10 X`.
+Công thức (ranker-v1.3): `H = 100 × (0,25 K + 0,65 E + 0,10 X)` chỉ trên thành phần xác định
+(`config/ranker_config.yaml`), rồi trừ **10 điểm** nếu CV khớp dưới 20% kỹ năng của tin (M < 0,2;
+`skill_floor`, không âm). Tin không ghi kỹ năng (M = null) không bị trừ. M (khớp kỹ năng) vẫn tính
+và trả trong `components`, kỹ năng khớp / thiếu vẫn hiện, nhưng trọng số 0 nên không cộng vào H
+(`weights_used` không có M); lý do: `reports/en06_weights.md` (v1.2, S6-D05) và
+`reports/s8_ranker_v13_san_ky_nang.md` (sàn kỹ năng, v1.3).
+Trước v1.2: `0,25 K + 0,35 M + 0,30 E + 0,10 X`.
 
 ## Lỗi
 
