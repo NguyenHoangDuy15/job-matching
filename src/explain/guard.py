@@ -154,12 +154,20 @@ class Guard:
         except Exception:  # noqa: BLE001
             return slug
 
-    def _negated(self, text: str) -> set[str]:
+    def _find(self, text: str, table: EvidenceTable) -> list:
+        """Kỹ năng Tầng 1 dò trên chữ; kỹ năng nhập nhằng có trong bảng (Rust, Go, R…) được nhận
+        theo đúng tên/alias mà không cần từ ngữ cảnh. Thiếu bước này, "CV thể hiện tốt Rust." lọt
+        luật missing_in_fit (S8, ca r03-2570)."""
+        known = table.ids() | table.via_ids()
+        find_known = getattr(self.matcher, "find_known", None)
+        return find_known(text, known) if find_known else self.matcher.find(text)
+
+    def _negated(self, text: str, table: EvidenceTable) -> set[str]:
         """Kỹ năng được nhắc trong vế phủ định: sau "chưa thể hiện / thiếu" (không có "có …" chen
         giữa), hoặc trước "… là kỹ năng … mà CV chưa thể hiện"."""
         norm = " ".join(text.split())
         out: set[str] = set()
-        for m in self.matcher.find(norm):
+        for m in self._find(norm, table):
             lo = max((x.end() for x in _SENT.finditer(norm, 0, m.start)), default=0)
             nxt = _SENT.search(norm, m.end)
             hi = nxt.start() if nxt else len(norm)
@@ -194,14 +202,14 @@ class Guard:
         for clause in _CLAUSE.split(improve):
             low = clause.casefold()
             if "liệt kê" in low:  # S7-D06: "API mới chỉ được liệt kê" khi API thuộc nhóm thiếu
-                for m in self.matcher.find(clause):
+                for m in self._find(clause, table):
                     row = table.row(m.skill_id)
                     if row is not None and row.group == "missing":
                         out.append(_v("missing_as_listed", f"nói {row.name} đã được liệt kê "
                                                            "nhưng CV chưa thể hiện"))  # fmt: skip
             if "nếu" in low:
                 continue
-            for m in self.matcher.find(clause):
+            for m in self._find(clause, table):
                 row = table.row(m.skill_id)
                 if row is None:
                     continue
@@ -260,9 +268,9 @@ class Guard:
             declared[sid] = claim
         # ---- 3. dò trên chữ --------------------------------------------------------------
         detected: list[str] = []
-        negated = self._negated(fit)
+        negated = self._negated(fit, table)
         for part, text in (("fit", fit), ("improve", improve)):
-            found = list(dict.fromkeys(s.skill_id for s in self.matcher.find(text)))
+            found = list(dict.fromkeys(s.skill_id for s in self._find(text, table)))
             if len(found) > self.max_per_part:
                 viol.append(
                     _v("too_many_skills", f"{part} nhắc {len(found)} kỹ năng > {self.max_per_part}")
@@ -271,7 +279,7 @@ class Guard:
                 lvl = _level_word(clause)
                 if lvl is None:
                     continue
-                for s in self.matcher.find(clause):
+                for s in self._find(clause, table):
                     row = table.row(s.skill_id)
                     if row is not None and row.level != lvl:
                         viol.append(

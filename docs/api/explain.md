@@ -39,7 +39,7 @@ Người dùng không gửi bảng kỹ năng: API đọc kết quả đã lưu 
   "source": "llm",
   "reason": null,
   "model": "gemini-3.5-flash-lite",
-  "prompt_version": "explain-v5",
+  "prompt_version": "explain-v9",
   "cached": false,
   "cache": null
 }
