@@ -7,6 +7,7 @@ request đầu không phải chờ. /health báo `warm` khi đã sẵn sàng.
 import logging
 import threading
 from contextlib import asynccontextmanager
+from functools import lru_cache
 from typing import Annotated
 
 import sentry_sdk
@@ -53,6 +54,29 @@ async def lifespan(app: FastAPI):
     app.state.metrics.close()
 
 
+API_EMBED_TIMEOUT = 10.0
+API_EMBED_RETRIES = 1
+
+
+@lru_cache(maxsize=1)
+def versions() -> dict:
+    """Phiên bản công thức xếp hạng và prompt giải thích đang chạy (đọc config lúc khởi động):
+    trước buổi UAT gọi /health là biết bản deploy đã có ranker/prompt mới chưa (S8)."""
+    from explain.explainer import load_explain_config
+    from ranking.components import load_ranker_config
+
+    out = {"engine_version": None, "prompt_version": None}
+    try:
+        out["engine_version"] = load_ranker_config().version
+    except Exception:  # noqa: BLE001 — /health không được lỗi vì config
+        logging.getLogger("api").exception("đọc ranker_config lỗi")
+    try:
+        out["prompt_version"] = load_explain_config().get("prompt_version")
+    except Exception:  # noqa: BLE001
+        logging.getLogger("api").exception("đọc explain.yaml lỗi")
+    return out
+
+
 def setup_matcher(app: FastAPI, settings) -> None:
     """S4-D04: kho tin trong RAM (BM25 + ma trận vector) qua matcher_ro, nạp ở luồng nền ngay khi
     khởi động, dựng lại mỗi giờ. Chưa cấu hình MATCHER_DATABASE_URL thì /match/jobs trả 503."""
@@ -74,7 +98,8 @@ def setup_matcher(app: FastAPI, settings) -> None:
     # S7-D04: mỗi giờ chỉ kiểm dấu vân tay kho (vài ms); dữ liệu không đổi thì không dựng lại
     app.state.match_engine = RefreshingIndex(build, settings.match_refresh_seconds,
                                              fingerprint=db.fingerprint)  # fmt: skip
-    embedder = from_env()
+    # Trong request: tệ nhất 2 lượt × 10 s + chờ 2 s ≈ 22 s, dưới timeout 30 s phía web (S8)
+    embedder = from_env(timeout=API_EMBED_TIMEOUT, retries=API_EMBED_RETRIES)
     app.state.cv_vectors = CvVectorCache(embedder) if embedder is not None else None
     app.state.match_engine.peek()  # bắt đầu nạp ở luồng nền
     threading.Thread(target=db.warm, daemon=True).start()  # mở sẵn kết nối kiểm tin còn mở
@@ -146,12 +171,14 @@ def debug_sentry(
 
 
 @app.get("/health")
-def health(request: Request) -> dict:
+def health(request: Request, settings: Annotated[Settings, Depends(get_settings)]) -> dict:
     engine = getattr(request.app.state, "match_engine", None)
     snapshot = engine.peek() if engine is not None else None
     return {
         "status": "ok",
         "warm": bool(getattr(request.app.state, "warm", False)),
+        **versions(),
+        "release": resolve_release(settings),
         "matcher": None
         if engine is None
         else {

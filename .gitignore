@@ -47,3 +47,6 @@ logs/
 .idea/
 .vscode/
 .DS_Store
+
+# Tài liệu làm việc nội bộ (kế hoạch xlsx, ghi chú rà soát): không đưa lên repo public
+docs/workshare/

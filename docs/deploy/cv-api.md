@@ -51,7 +51,7 @@ không đủ cho API (~260 MB khi rảnh).
 | 3 | GitHub → trang cá nhân → Packages → `job-matching-api` → Package settings → **Change visibility: Public** (để Render kéo được image không cần đăng nhập) | Duy (chủ repo) |
 | 4 | render.com → đăng nhập bằng GitHub → **New → Web Service → Existing Image** → `ghcr.io/nguyenhoangduy15/job-matching-api:latest` | Tùng |
 | 5 | Name `jobmatch-cv-api`, Region **Singapore**, Instance type **Free**. Environment Variables (đều là giá trị công khai): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `CORS_ORIGINS` = domain web + `http://localhost:3000`, cách nhau dấu phẩy. Advanced → Health Check Path `/health` | Tùng |
-| 6 | Deploy xong: mở `https://jobmatch-cv-api.onrender.com/health` (tên có thể thêm hậu tố nếu trùng), phải thấy `{"status":"ok","warm":true}` (lần đầu đợi vài phút) | Tùng |
+| 6 | Deploy xong: mở `https://jobmatch-cv-api.onrender.com/health` (tên có thể thêm hậu tố nếu trùng), phải thấy `{"status":"ok","warm":true,…}` (lần đầu đợi vài phút). Từ S8, `/health` còn báo `engine_version` (ví dụ `ranker-v1.3`), `prompt_version` (ví dụ `explain-v9`) và `release` (SHA bản deploy): dùng để xác nhận bản mới đã lên trước buổi UAT | Tùng |
 | 7 | Render → service → Settings → **Deploy Hook** → copy URL | Tùng |
 | 8 | GitHub repo → Settings → Secrets and variables → Actions: secret `RENDER_DEPLOY_HOOK` = URL bước 7; variable `CV_API_URL` = URL bước 6 (không có `/health`) | Tùng / Duy |
 | 9 | Web: biến `NEXT_PUBLIC_CV_API_URL` = URL ở bước 6 (Cloudflare + `.env.local`) | Thịnh |

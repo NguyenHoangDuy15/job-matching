@@ -141,3 +141,27 @@ def test_load_env_file_fills_missing_only(tmp_path, monkeypatch):
     assert os.environ["CF_API_TOKEN"] == "from-secret"  # secret thật được ưu tiên
     assert "DB_PASSWORD" not in os.environ  # chỉ nạp khóa embedding
     monkeypatch.delenv("CF_ACCOUNT_ID")
+
+
+def test_api_embedder_gives_up_fast(monkeypatch):
+    """S8: API dùng timeout 10 s, thử lại 1 lần → tệ nhất ~22 s (trước: 60 s × 5 lượt ≈ 5 phút)."""
+    from api.main import API_EMBED_RETRIES, API_EMBED_TIMEOUT
+
+    slept, calls = [], []
+    monkeypatch.setattr("embedding.embedder.time.sleep", slept.append)
+    monkeypatch.setenv("EMBEDDER", "workers_ai")
+    monkeypatch.setenv("CF_ACCOUNT_ID", "a")
+    monkeypatch.setenv("CF_API_TOKEN", "t")
+    emb = from_env(timeout=API_EMBED_TIMEOUT, retries=API_EMBED_RETRIES)
+    assert emb._http.timeout.read == API_EMBED_TIMEOUT
+
+    def boom(request):
+        calls.append(request)
+        raise httpx.ReadTimeout("chậm", request=request)
+
+    emb._http._transport = httpx.MockTransport(boom)
+    with pytest.raises(EmbedderError):
+        emb.embed(["a"])
+    worst = len(calls) * API_EMBED_TIMEOUT + sum(slept)
+    assert len(calls) == API_EMBED_RETRIES + 1 and worst <= 25
+    assert from_env()._http.timeout.read == 60  # crawl/backfill giữ mặc định cũ
