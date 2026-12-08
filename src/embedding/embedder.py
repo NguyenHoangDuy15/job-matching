@@ -64,6 +64,7 @@ class WorkersAIEmbedder:
         *,
         batch_size: int = 50,
         retries: int = 4,
+        timeout: float = 60,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.batch_size = batch_size
@@ -71,7 +72,7 @@ class WorkersAIEmbedder:
         self._http = httpx.Client(
             base_url=f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run",
             headers={"Authorization": f"Bearer {api_token}"},
-            timeout=60,
+            timeout=timeout,
             transport=transport,
         )
 
@@ -125,14 +126,18 @@ class LocalEmbedder:
         return [list(map(float, v)) for v in vectors]
 
 
-def from_env() -> Embedder | None:
-    """Theo biến EMBEDDER (workers_ai | local | fake). None nếu chưa cấu hình (bước bị bỏ qua)."""
+def from_env(*, timeout: float = 60, retries: int = 4) -> Embedder | None:
+    """Theo biến EMBEDDER (workers_ai | local | fake). None nếu chưa cấu hình (bước bị bỏ qua).
+
+    Mặc định (60 s, thử lại 4 lần) hợp với crawl/backfill chạy nền. API gọi trong lượt request
+    nên truyền mức ngắn hơn: 60 s × 5 lượt + chờ lùi dần là ~5 phút một lô (S8, rà soát trước UAT).
+    """
     kind = os.environ.get("EMBEDDER", "workers_ai" if os.environ.get("CF_API_TOKEN") else "")
     if kind == "workers_ai":
         account, token = os.environ.get("CF_ACCOUNT_ID"), os.environ.get("CF_API_TOKEN")
         if not account or not token:
             raise EmbedderError("thiếu CF_ACCOUNT_ID / CF_API_TOKEN")
-        return WorkersAIEmbedder(account, token)
+        return WorkersAIEmbedder(account, token, timeout=timeout, retries=retries)
     if kind == "local":
         return LocalEmbedder()
     if kind == "fake":
