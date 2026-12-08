@@ -481,3 +481,45 @@ def test_no_match_must_be_stated(fit, bad):
 def test_missing_skill_named_negatively_in_fit(fit, flag):
     out = dict(GOOD, fit=fit)
     assert ("missing_in_fit" in codes(out)) is flag
+
+
+# ---- S8: kỹ năng nhập nhằng có trong bảng (ca r03-2570, Guard 89/90) -------------------------
+RUST_GAP = {
+    "items": [
+        item("rust", "Rust", "required", "missing", jd="Yêu cầu Rust"),
+        item("java", "Java", "required", "strong", ev="strong", jd="Java"),
+    ]
+}
+RUST_TABLE = build_table(
+    RUST_GAP, job_title="Systems Engineer", score=60, cv_years=None, required_years=None
+)
+
+
+@pytest.mark.parametrize("fit, flag", [
+    ("CV thể hiện tốt Rust.", True),                       # không có từ ngữ cảnh: trước đây lọt
+    ("CV có bằng chứng dùng Java nhưng chưa thể hiện Rust.", False),
+    ("CV có bằng chứng dùng Java.", False),
+])  # fmt: skip
+def test_ambiguous_skill_in_table_is_detected_without_context(fit, flag):
+    out = {"fit": fit, "improve": "Nên ghi rõ kết quả dự án Java.", "mentions": []}
+    assert ("missing_in_fit" in codes(out, RUST_TABLE)) is flag
+
+
+def test_find_known_keeps_forms_and_ignores_skills_outside_known():
+    m = SkillMatcher(TAX)
+    assert "rust" not in m.skills("CV thể hiện tốt Rust.")
+    assert [x.skill_id for x in m.find_known("CV thể hiện tốt Rust.", {"rust"})] == ["rust"]
+    assert m.find_known("CV thể hiện tốt Rust.", {"java"}) == m.find("CV thể hiện tốt Rust.")
+    assert not m.find_known("lớp gỉ rust trên thép", {"rust"})  # sai dạng chữ (forms: Rust)
+
+
+@pytest.mark.parametrize("table", [TABLE, RUST_TABLE])
+def test_last_resort_fallback_passes_guard(table, monkeypatch):
+    """Câu mẫu hỏng (không xảy ra, có test riêng) → câu an toàn cuối cùng cũng phải qua Guard:
+    trước S8 nó viết "Điểm phù hợp…", đúng cụm bị cấm."""
+    import explain.explainer as mod
+
+    monkeypatch.setattr(mod, "template", lambda t, a: {"fit": "x", "improve": "", "mentions": []})
+    e = Explainer(None, MemoryStore(), GUARD, CFG, load_llm_config()).explain(table)
+    assert e.source == "template"
+    assert GUARD.check({"fit": e.fit, "improve": e.improve, "mentions": []}, table).ok

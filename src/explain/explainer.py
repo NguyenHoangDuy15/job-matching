@@ -278,7 +278,7 @@ class Explainer:
         res = self.guard.check(out, table, audience)
         if not res.ok:  # câu mẫu luôn phải đạt (có test); phòng hờ: chỉ câu an toàn nhất
             out = {
-                "fit": "Điểm phù hợp dựa trên kỹ năng, kinh nghiệm và nội dung CV so với tin.",
+                "fit": "Kết quả dựa trên kỹ năng, kinh nghiệm và nội dung CV so với tin.",
                 "improve": "Xem bảng kỹ năng bên dưới để biết nên bổ sung gì.",
                 "mentions": [],
             }

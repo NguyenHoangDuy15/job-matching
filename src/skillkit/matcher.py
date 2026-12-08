@@ -91,6 +91,27 @@ class SkillMatcher:
                     accepted.add((m.start, m.end))
         return [m for m in raw if (m.start, m.end) in accepted]
 
+    def find_known(self, text: str | None, known: set[str]) -> list[SkillMatch]:
+        """Như `find`, cộng thêm từ nhập nhằng của kỹ năng thuộc `known` mà không cần từ ngữ cảnh
+        (dạng chữ bắt buộc và cụm loại vẫn áp dụng). Dùng khi đã biết văn bản nói về các kỹ năng
+        nào, ví dụ Guard đọc câu giải thích của một bảng bằng chứng: "CV thể hiện tốt Rust." không
+        có từ ngữ cảnh nhưng Rust nằm trong bảng (S8, ca r03-2570)."""
+        found = self.find(text)
+        if not text or not known:
+            return found
+        cased, lower = prepare(text)
+        have = {(m.start, m.end) for m in found}
+        for key, start, end in self._processor.extract_keywords(lower, span_info=True):
+            if key in self._stops or (start, end) in have or self._owner[key].id not in known:
+                continue
+            m = SkillMatch(self._owner[key].id, key, start, end, cased[start:end])
+            rule = self._owner[key].rule
+            if rule and rule.forms and m.surface not in rule.forms:
+                continue
+            if not self._rejected(m, lower):
+                found.append(m)
+        return sorted(found, key=lambda m: m.start)
+
     def find_item(self, text: str | None) -> list[SkillMatch]:
         """Như `find`, cho MỘT dòng là một mục của danh sách kỹ năng (mục Kỹ năng của CV viết mỗi
         kỹ năng một dòng, hay gặp ở CV 2 cột): từ nhập nhằng ("Dart", "Excel", "Go") được nhận khi
