@@ -4,6 +4,8 @@
     uv run python scripts/eval_explain.py run         # gọi Gemini + Guard, ghi kết quả (cache file)
     uv run python scripts/eval_explain.py control     # 90 câu bị sửa có chủ ý: Guard phải bắt 90/90
     uv run python scripts/eval_explain.py report      # reports/s7_d01_explain.md
+    uv run python scripts/eval_explain.py hr-low      # S8: CV thật × tin điểm thấp / giữa (bản HR)
+    uv run python scripts/eval_explain.py real-run --input hr_low
 
 Mẫu: 30 cặp từ pool nhãn EN-04 (data/eval/label_pool/components.json, tin còn trong kho), chia đều
 3 bậc điểm H (ranker hiện hành): 10 cao / 10 giữa / 10 thấp, xoay vòng theo CV để trải nhiều nhóm
@@ -652,9 +654,106 @@ def cmd_real(args) -> int:
     return 0
 
 
+HR_LOW_JSON = OUT / "hr_low.json"
+HR_LOW_SEED = 803
+# Bậc điểm H cho ca HR "chưa hợp": S7-D06 chỉ đọc ứng viên 95–100 vì cặp trong pool EN-04 đều là
+# Top 10 của một hệ (H dồn về 95–100). HR thật tải cả lô CV cho một JD: sẽ gặp ứng viên lệch nghề.
+HR_LOW_TIERS = {"thấp": (20.0, 45.0), "giữa": (45.0, 70.0)}
+
+
+def cmd_hr_low(args) -> int:
+    """S8: ghép CV thật đã xin phép (nguồn r) với tin trong kho ở bậc điểm thấp / giữa → bảng
+    bằng chứng bản HR, dựng như API (score_job → build_gap → build_table). Chỉ đọc DB."""
+    import os
+    import random
+
+    from cvparser.pipeline import parse_cv
+    from embedding.chunker import cv_record_chunks
+    from embedding.embedder import from_env
+    from explain.evidence import build_table
+    from ingestion.crawl import load_env_file
+    from ingestion.job_family import infer_job_family, load_rules
+    from ranking.components import load_ranker_config, required_years
+    from ranking.engine import MatcherDB
+    from ranking.gap import build_gap
+    from ranking.rank import cv_input_from_profile, job_skill_names, score_job, signals
+    from ranking.semantic import CvVectorCache
+    from scripts.build_label_pool import _cv_files
+    from skillkit.levels.pipeline import SKILLS_YAML
+    from skillkit.taxonomy import load_taxonomy
+
+    load_env_file(("MATCHER_DATABASE_URL", "EMBEDDER", "CF_ACCOUNT_ID", "CF_API_TOKEN"))
+    tax, cfg = load_taxonomy(SKILLS_YAML), load_ranker_config()
+    emb = from_env()
+    cache = CvVectorCache(emb) if emb is not None else None
+    db = MatcherDB(os.environ["MATCHER_DATABASE_URL"].replace("+psycopg", ""))  # chỉ đọc
+    snap = db.build_snapshot()
+    rules = load_rules()
+    rnd = random.Random(HR_LOW_SEED)
+    samples = []
+    for code, path in _cv_files():
+        if not code.startswith("r"):  # chỉ CV thật đã đồng ý cho dùng (docs/labeling/cv_real.md)
+            continue
+        parsed = parse_cv(path.read_bytes(), filename=path.name, as_of=date.today())
+        if parsed["status"] != "parsed":
+            continue
+        prof = parsed["profile"]
+        profile = {"target_title": prof["target_title"], "years_exp": prof["years_exp"],
+                   "sections": parsed["sections"], "skills": prof["skills"]}  # fmt: skip
+        vecs = None
+        if cache is not None:
+            chunks = cv_record_chunks(profile["sections"], profile["target_title"],
+                                      profile["skills"])  # fmt: skip
+            vecs = cache.vectors_for_texts([c.content for c in chunks]) if chunks else None
+        cv_in = cv_input_from_profile(profile, vecs, getattr(cache, "model", None))
+        strong = [x["skill_id"] for x in prof["skills"] if x["evidence_level"] == "strong"]
+        cv_family, _ = infer_job_family(prof["target_title"], strong, rules)
+        kw, sem = signals(snap, cv_in)
+        scored = []
+        for jid, job in snap.jobs.items():
+            if sum(lvl == "required" for _, _, lvl in job.skills) < 3:
+                continue  # JD ít kỹ năng: bảng bằng chứng gần rỗng, không đáng đọc
+            k = kw.k_of(jid) if kw is not None else None
+            e = sem.e_of(jid) if sem is not None else None
+            hit = score_job(job, cv_in, k, e, tax, cfg)
+            if hit is not None:
+                scored.append(hit)
+        for tier, (lo, hi) in HR_LOW_TIERS.items():
+            pool = [h for h in scored if lo <= h.score < hi]
+            if tier == "thấp":  # ưu tiên tin khác nghề: ca HR hay gặp nhất khi tải cả lô CV
+                pool = [h for h in pool if h.job.family_id != cv_family] or pool
+            if not pool:
+                print(f"  {code}: không có tin ở bậc {tier}")
+                continue
+            pool.sort(key=lambda h: h.job.id)
+            hit = rnd.choice(pool)
+            job = hit.job
+            names = {**job_skill_names([job]), **cv_in.skill_names}
+            gap = build_gap(hit.match, jd_evidence=db.job_skill_evidence(job.id),
+                            cv_skills=prof["skills"], cv_sections=parsed["sections"],
+                            family_id=job.family_id, market=snap.market, tax=tax,
+                            names=names)  # fmt: skip
+            table = build_table(gap, job_title=job.title, score=hit.score,
+                                cv_years=prof["years_exp"],
+                                required_years=required_years(job.years_exp_min, job.seniority,
+                                                              cfg))  # fmt: skip
+            samples.append({"id": f"{code}-{job.id}", "audience": "hr", "tier": tier,
+                            "nguon": "CV thật EN-04 × tin lệch (HR)", "score": hit.score,
+                            "same_family": job.family_id == cv_family,
+                            "table": _table_to_json(table)})  # fmt: skip
+            print(f"  {code} {tier:<4} H {hit.score:5.1f} · #{job.id} {job.title[:50]}")
+    HR_LOW_JSON.write_text(json.dumps({"built": date.today().isoformat(), "ranker": cfg.version,
+                                       "samples": samples}, ensure_ascii=False, indent=1),
+                           encoding="utf-8")  # fmt: skip
+    print(f"→ {HR_LOW_JSON}: {len(samples)} mẫu")
+    return 0
+
+
 def cmd_real_run(args) -> int:
-    """Viết giải thích cho 20 mẫu thật bằng prompt hiện tại → real20_<prompt_version>.json."""
-    data = json.loads(REAL_JSON.read_text(encoding="utf-8"))
+    """Viết giải thích cho mẫu thật bằng prompt hiện tại → <input>_<prompt_version>.json
+    (`--input real20`: 20 mẫu S7-D06; `--input hr_low`: ca HR điểm thấp / giữa, S8)."""
+    name = getattr(args, "input", "real20")
+    data = json.loads((REAL_JSON if name == "real20" else HR_LOW_JSON).read_text(encoding="utf-8"))
     store = FileStore(CACHE_JSON)
     ex, _ = _explainer(store)
     if ex.client is None:
@@ -677,7 +776,7 @@ def cmd_real_run(args) -> int:
         print(
             f"{s['id']:<12} {s['audience']:<6} {e.source:<8} {e.ms:5d} ms | {e.fit} || {e.improve}"
         )
-    f = OUT / f"real20_{ex.cfg['prompt_version']}.json"
+    f = OUT / f"{name}_{ex.cfg['prompt_version']}.json"
     f.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"→ {f}")
     return 0
@@ -693,11 +792,14 @@ def main(argv: list[str] | None = None) -> int:
         ("report", cmd_report),
         ("real", cmd_real),
         ("real-run", cmd_real_run),
+        ("hr-low", cmd_hr_low),
     ):
         sp = sub.add_parser(name)
         sp.set_defaults(fn=fn)
         if name == "run":
             sp.add_argument("--audience", choices=("seeker", "hr"), default="seeker")
+        if name == "real-run":
+            sp.add_argument("--input", choices=("real20", "hr_low"), default="real20")
     args = ap.parse_args(argv)
     return args.fn(args)
 

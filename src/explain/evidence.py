@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 
 GROUPS = ("strong", "weak", "missing")
 GROUP_VI = {"strong": "có bằng chứng", "weak": "chưa thể hiện rõ", "missing": "CV chưa thể hiện"}
@@ -196,13 +197,26 @@ def trim(table: EvidenceTable, max_per_group: int | dict) -> EvidenceTable:
     caps = (
         max_per_group if isinstance(max_per_group, dict) else dict.fromkeys(GROUPS, max_per_group)
     )
+    soft = _soft_ids()
     keep: list[Row] = []
     for g in GROUPS:
         rows = [r for r in table.rows if r.group == g]
-        rows.sort(key=lambda r: (r.level != "required", -(r.market_pct or 0)))
+        # S8 (đọc 20 ca HR điểm thấp): kỹ năng mềm (Giao tiếp, Tiếng Anh…) có % thị trường cao nên
+        # chiếm hết 2 chỗ của nhóm thiếu → "Software Engineer Java, C#, Scala" khuyên hỏi về Tiếng
+        # Anh, Giao tiếp. Kỹ năng chuyên môn đứng trước kỹ năng mềm cùng mức.
+        rows.sort(key=lambda r: (r.level != "required", r.id in soft, -(r.market_pct or 0)))
         keep += rows[: int(caps.get(g, len(rows)))]
     keep.sort(key=lambda r: (r.level != "required", GROUPS.index(r.group)))
     return replace(table, rows=tuple(keep), dropped=table.dropped + len(table.rows) - len(keep))
+
+
+@lru_cache(maxsize=1)
+def _soft_ids() -> frozenset[str]:
+    """Kỹ năng `kind: soft` trong config/skills.yaml (Giao tiếp, Tiếng Anh, Làm việc nhóm…)."""
+    from skillkit.levels.pipeline import SKILLS_YAML
+    from skillkit.taxonomy import load_taxonomy
+
+    return frozenset(s.id for s in load_taxonomy(SKILLS_YAML) if s.kind == "soft")
 
 
 # ---- Kết quả đã lưu → bảng (S7-D02) ------------------------------------------------------------

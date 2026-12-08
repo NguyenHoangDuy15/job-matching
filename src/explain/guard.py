@@ -32,6 +32,12 @@ _PHONE = re.compile(r"(?<!\d)(?:\+?84|0)(?:[\s.-]?\d){8,10}(?!\d)")
 _NUMBER = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)?(?![\w])")
 _SENT_END = re.compile(r"(?<!\d)[.!?…](?=\s|$)")
 _CLAUSE = re.compile(r"[.;!?]\s+|;")
+# S8 (explain-v9): kỹ năng thiếu được nhắc trong fit theo kiểu PHỦ ĐỊNH ("… nhưng CV chưa thể hiện
+# Information Security, Networking" / "Git và SQL là kỹ năng bắt buộc mà CV chưa thể hiện") không
+# phải nhận vơ là điểm hợp. "chưa thể hiện rõ" là tên nhóm khác (chỉ liệt kê) nên không tính.
+_NEG = re.compile(r"chưa\s+thể\s+hiện(?!\s+rõ)|chưa\s+có|còn\s+thiếu|\bthiếu\b", re.I)
+_POS = re.compile(r"có\s+bằng\s+chứng|đã\s+có|\bdùng\b|\bcó\s+(?!thể)", re.I)
+_SENT = re.compile(r"[.;!?]")
 _SLUG = re.compile(r"(?<![\w/])[a-z0-9]+(?:_[a-z0-9]+)+(?![\w])")
 _LEVEL_VI = {"required": "bắt buộc", "preferred": "ưu tiên"}
 
@@ -116,6 +122,22 @@ def _num(s: str) -> str:
     return f"{float(s.replace(',', '.')):g}"
 
 
+# S8 (trước UAT): câu "fit" nói CV đã đủ trong khi bảng còn kỹ năng bắt buộc CV chưa thể hiện.
+# Đọc 80 giải thích v7: ~35/72 câu có bảng còn thiếu kỹ năng bắt buộc viết "…, đúng các kỹ năng bắt
+# buộc của vị trí" / "đáp ứng các kỹ năng bắt buộc" (ví dụ mẫu của prompt v7 dạy cụm này). Số năm
+# ("đáp ứng mức 3 năm", "đáp ứng yêu cầu 3,1 năm") không tính.
+_OVERCLAIM = re.compile(
+    r"(?<!\w)(?:"
+    r"đúng\s+(?:như\s+)?(?:các\s+|những\s+|toàn\s+bộ\s+|tất\s+cả\s+)?(?:kỹ\s+năng|yêu\s+cầu)"
+    r"|đáp\s+ứng\s+(?:được\s+)?(?:đúng\s+|đủ\s+|đầy\s+đủ\s+|toàn\s+bộ\s+|tất\s+cả\s+|mọi\s+)?"
+    r"(?:các\s+|những\s+)?(?:kỹ\s+năng|yêu\s+cầu)(?!\s*(?:\d|mức))"
+    r"|(?:đầy\s+đủ|toàn\s+bộ|tất\s+cả|mọi)\s+(?:các\s+)?kỹ\s+năng"
+    r"|hoàn\s+toàn\s+phù\s+hợp|phù\s+hợp\s+hoàn\s+toàn"
+    r")",
+    re.IGNORECASE,
+)
+
+
 class Guard:
     def __init__(self, matcher, tax, cfg: dict):
         self.matcher = matcher
@@ -131,6 +153,26 @@ class Guard:
             return self.tax.get(slug).name or slug
         except Exception:  # noqa: BLE001
             return slug
+
+    def _negated(self, text: str) -> set[str]:
+        """Kỹ năng được nhắc trong vế phủ định: sau "chưa thể hiện / thiếu" (không có "có …" chen
+        giữa), hoặc trước "… là kỹ năng … mà CV chưa thể hiện"."""
+        norm = " ".join(text.split())
+        out: set[str] = set()
+        for m in self.matcher.find(norm):
+            lo = max((x.end() for x in _SENT.finditer(norm, 0, m.start)), default=0)
+            nxt = _SENT.search(norm, m.end)
+            hi = nxt.start() if nxt else len(norm)
+            before = [n for n in _NEG.finditer(norm, lo, m.start)]
+            if before and not _POS.search(norm, before[-1].end(), m.start):
+                out.add(m.skill_id)
+                continue
+            after = _NEG.search(norm, m.end, hi)
+            if after:
+                mid = norm[m.end : after.start()]
+                if re.search(r"\blà\b", mid) and not _POS.search(mid):
+                    out.add(m.skill_id)
+        return out
 
     @staticmethod
     def _strong_ok_in_improve(sid: str, text: str, table: EvidenceTable) -> bool:
@@ -218,6 +260,7 @@ class Guard:
             declared[sid] = claim
         # ---- 3. dò trên chữ --------------------------------------------------------------
         detected: list[str] = []
+        negated = self._negated(fit)
         for part, text in (("fit", fit), ("improve", improve)):
             found = list(dict.fromkeys(s.skill_id for s in self.matcher.find(text)))
             if len(found) > self.max_per_part:
@@ -255,6 +298,7 @@ class Guard:
                     and row is not None
                     and row.group == "missing"
                     and sid not in via_ok
+                    and sid not in negated
                 ):
                     viol.append(
                         _v(
@@ -301,6 +345,16 @@ class Guard:
                 viol.append(_v("banned_phrase", f"dùng cụm '{b}'"))
         viol += _years_claims(both, table)
         viol += self._advice_rules(improve, table, audience)
+        # S8 (r04-1362: tin Project Manager H 67, CV không khớp kỹ năng nào, fit chỉ nói số năm)
+        if (table.rows and all(r.group == "missing" for r in table.rows)
+                and not re.search(r"chưa\s+(?:thể\s+hiện|hợp)", fit, re.I)):  # fmt: skip
+            viol.append(_v("no_match_unstated", "CV không khớp kỹ năng nào của bảng nhưng fit "
+                                                "không nói CV chưa thể hiện kỹ năng"))  # fmt: skip
+        if any(r.group == "missing" and r.level == "required" for r in table.rows):
+            hit = _OVERCLAIM.search(fit)
+            if hit:
+                msg = f"fit viết '{hit.group(0)}' như thể CV đủ kỹ năng, nhưng còn kỹ năng bắt buộc"
+                viol.append(_v("overclaim", msg + " CV chưa thể hiện"))
         if audience == "hr" and re.search(r"(?<!\w)bạn(?!\w)", low):
             viol.append(_v("wrong_audience", "bản cho nhà tuyển dụng không được xưng 'bạn'"))
         for slug in _SLUG.findall(both):

@@ -8,7 +8,11 @@
 # nhà tuyển dụng (audience hr), khóa cache có audience. v6 (S7-D06, đọc 20 giải thích thật): bỏ
 # điểm số khỏi bảng gửi LLM, nhãn "chưa thể hiện rõ", luật "nếu đã dùng thật", nghĩa của "khớp qua". v7: chỉ nhắc mức độ khi thấp, tên kỹ năng thiếu
 # chỉ ở improve; Guard cho phép kỹ năng có bằng chứng ở improve khi khuyên ghi kết quả / là điểm tựa.
-prompt_version: explain-v7
+# v8 (S8, trước UAT): bỏ cụm "đúng kỹ năng bắt buộc chính của vị trí" khỏi ví dụ mẫu, luật 12 + Guard
+# `overclaim`: còn thiếu kỹ năng bắt buộc thì không nói CV "đáp ứng / đúng các kỹ năng".
+# v9 (S8, đọc 20 ca HR điểm thấp): cắt bảng đưa kỹ năng chuyên môn trước kỹ năng mềm; luật 13 +
+# Guard `no_match_unstated`: CV không khớp kỹ năng nào thì fit phải nói ra.
+prompt_version: explain-v9
 models: [gemini-3.5-flash-lite]
 budget_s: 4.0 # AC US-30: lần đầu ≤ 4 giây (gồm cả lượt gọi lại)
 min_retry_s: 1.5 # còn ít hơn số giây này thì không gọi lại, dùng câu mẫu
